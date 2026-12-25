@@ -68,7 +68,7 @@ data/patient/              — OKF-шаблон данных пациента (�
 chmod 600 ~/.env
 ```
 
-- `ALPHAGENOME_API_KEY` — обязателен для трёх alphagenome-навыков
+- `ALPHAGENOME_API_KEY` — нужен для трёх alphagenome-навыков (API/фичи); AVI SNV можно без ключа — см. ниже
 - `OPENALEX_API_KEY` — обязателен для literature_search_openalex
 - `USER_EMAIL` — **обязателен для `protein_sequence_msa`** (EBI без него отказывает);
   используется также `protein_sequence_similarity_search`, `pubmed_database`
@@ -80,6 +80,24 @@ chmod 600 ~/.env
   `SSL_CERT_FILE` читается HTTP-клиентом навыков, отдельно задавать не нужно
 
 ClinVar, dbSNP, PubMed, openFDA, NCBI работают без ключа, но с лимитами частоты.
+
+### AlphaGenome без API-ключа
+
+Для SNV AVI **raw_score + PHRED** можно получить без ключа из публичного
+permissive-архива «AlphaGenome 1 Variant Impact scores and Phred-scaled scores»
+(88,5 ГБ Tabix, GRCh38, <https://deepmind.google.com/science/alphagenome/downloads>):
+`scripts/alphagenome_atlas_avi_public.py` в навыке `alphagenome_variant_impact_score`
+читает только нужные BGZF-блоки по HTTP Range (плюс одноразовый `.tbi` 3,2 МБ):
+
+```bash
+uv run skills/science/alphagenome_variant_impact_score/scripts/alphagenome_atlas_avi_public.py \
+  'chr2:26477210:G>A' --format json
+```
+
+Поля: `raw_score`, `phred` (`avi_phred`), производный `avi_quantile`. Только SNV,
+AlphaGenome 1; без `top_modality`/feature importance — для них нужен API-ключ и
+`alphagenome_atlas_avi.py query ... --include_features`. В bash вариант — в кавычках.
+
 
 ## Пайплайн: сырые данные → варианты → аннотация
 

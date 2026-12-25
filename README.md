@@ -116,7 +116,7 @@ git clone https://github.com/Osmosy/vector-gene.git && cd vector-gene
    значение попадёт в историю shell), добавить нужные строки, затем `chmod 600 ~/.env`:
 
    ```bash
-   ALPHAGENOME_API_KEY=...   # обязателен для трёх alphagenome-навыков
+   ALPHAGENOME_API_KEY=...   # нужен для API/фич; AVI SNV можно без ключа (публичный Tabix)
    OPENALEX_API_KEY=...      # обязателен для literature_search_openalex
    USER_EMAIL=...            # обязателен для protein_sequence_msa (EBI); NCBI тоже читает
    NCBI_API_KEY=...          # опционально: 10 req/s вместо 3
@@ -126,6 +126,14 @@ git clone https://github.com/Osmosy/vector-gene.git && cd vector-gene
    ```
 
 ClinVar, dbSNP, PubMed, openFDA, NCBI работают без ключа, но с лимитами частоты.
+
+**AlphaGenome без ключа.** Для SNV AVI (`raw_score` + `PHRED`, GRCh38) есть публичный
+permissive-архив «AlphaGenome 1 Variant Impact scores and Phred-scaled scores»
+(88,5 ГБ Tabix, <https://deepmind.google.com/science/alphagenome/downloads>).
+`skills/science/alphagenome_variant_impact_score/scripts/alphagenome_atlas_avi_public.py`
+читает только нужные BGZF-блоки по HTTP Range (плюс `.tbi` 3,2 МБ):
+`uv run … 'chr2:26477210:G>A' --format json`. Без `top_modality`/feature importance —
+для них нужен API-ключ. Первый вызов ~10–15 с, далее 3–6 с/SNV.
 Проверка ключа идёт протоколом `skills/science/credentials/` — значение в контекст
 модели не попадает.
 
