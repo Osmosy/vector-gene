@@ -27,7 +27,7 @@ data/patient/
 │   └── analysis.md     # вывод анализа (с указанием, какие навыки задействованы)
 ├── drugs/
 │   └── responses.md    # фармакогенетика: CYP2C9/CYP2C19/VKORC1/CYP4F2 …
-└── reports/            # лабораторные отчёты, сканы
+└── reports/            # REPORT.md и doctor.html из genome_report, лабораторные отчёты, сканы
 ```
 
 Правила ведения:

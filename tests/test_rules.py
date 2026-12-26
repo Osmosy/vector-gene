@@ -75,6 +75,11 @@ class Tiers(unittest.TestCase):
         self.assertEqual(classify(revstat="no_assertion_criteria_provided")["tier"], "weak")
         self.assertEqual(classify(clnsig="Likely_risk_allele")["tier"], "low_penetrance")
 
+    def test_zero_stars_come_before_conflicts(self):
+        r = classify(clnsig="Conflicting_classifications_of_pathogenicity", conf="Benign_(1)|Pathogenic_(1)",
+                     revstat="no_assertion_criteria_provided")
+        self.assertEqual(r["tier"], "weak")
+
     def test_mixed_pathogenic_and_risk_is_not_a_plain_match(self):
         for sig in ("Pathogenic/Likely_pathogenic,_risk_factor", "Pathogenic/Pathogenic,_low_penetrance"):
             r = classify(clnsig=sig, moi={"AD"})

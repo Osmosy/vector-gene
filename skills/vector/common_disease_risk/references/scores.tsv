@@ -1,0 +1,8 @@
+# Полигенные оценки из PGS Catalog: небольшие, из работ с опубликованной проверкой. Условия использования задают авторы.
+pgs_id	trait_id	name	sex	citation	doi
+PGS003438	MONDO_0005010	ишемическая болезнь сердца		Marston N.A. et al., JAMA Cardiol 2023	10.1001/jamacardio.2022.4466
+PGS005111	MONDO_0005148	сахарный диабет 2 типа		Loesch D.P. et al., Nat Commun 2025	10.1038/s41467-025-56695-z
+PGS020005	MONDO_0004981	фибрилляция предсердий		Lennon N.J. et al., Nat Med 2024	10.1038/s41591-024-02796-z
+PGS000043	MONDO_0005399	венозные тромбозы		Klarin D. et al., Nat Genet 2019	10.1038/s41588-019-0519-3
+PGS000004	MONDO_0004989	рак молочной железы	XX	Mavaddat N. et al., Am J Hum Genet 2019	10.1016/j.ajhg.2018.11.002
+PGS000662	MONDO_0005159	рак предстательной железы	XY	Conti D.V. et al., Nat Genet 2021	10.1038/s41588-020-00748-0

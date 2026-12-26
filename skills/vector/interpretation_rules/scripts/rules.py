@@ -27,10 +27,16 @@ TIERS = {
     "carrier": "Носительство",
     "low_penetrance": "Низкая пенетрантность и аллели риска",
     "conflicting": "Лаборатории расходятся в оценке",
-    "weak": "Патогенность заявлена без критериев (0 звёзд)",
+    "weak": "Оценка без критериев (0 звёзд)",
     "common": "Частые маркеры",
 }
 COMMON_AF = 0.05  # порог BA1 из критериев ACMG/AMP
+
+# Гены, о которых сначала спрашивают, хочет ли человек знать результат.
+SENSITIVE = {
+    "BRCA1", "BRCA2", "TP53", "MLH1", "MSH2", "MSH6", "PMS2", "EPCAM",
+    "APOE", "APP", "PSEN1", "PSEN2", "HTT", "PRNP",
+}
 
 RARE_AF = 1e-5
 CHIP_RARE = ("Вариант крайне редкий (частота ниже 0,001 %): у чипов такие находки чаще ложные, "
@@ -133,6 +139,9 @@ def classify(*, clnsig: str, revstat: str, conf: str = "", chrom: str, copies: i
         tier = "common"
         why.append("Есть у многих здоровых людей. Место таким маркерам в оценке частых болезней, "
                    "а не среди патогенных находок.")
+    elif n_stars == 0:
+        tier = "weak"
+        why.append("Критерии оценки не приведены: сначала найти первичную публикацию.")
     elif sig["conflicting"]:
         tier = "conflicting"
         votes = parse_conflict(conf)
@@ -142,9 +151,6 @@ def classify(*, clnsig: str, revstat: str, conf: str = "", chrom: str, copies: i
     elif sig["low"] and not sig["pathogenic"]:
         tier = "low_penetrance"
         why.append("Меняет вероятность, а не определяет болезнь. Решает семейная история.")
-    elif n_stars == 0:
-        tier = "weak"
-        why.append("Критерии оценки не приведены: сначала найти первичную публикацию.")
     else:
         tier, reason = _by_inheritance(moi, moi_basis, chrom, zyg, two_hits, sex, other_hits)
         why.append(reason)

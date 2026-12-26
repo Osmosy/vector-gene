@@ -49,7 +49,7 @@ Hermes Agent — слой рассуждений
         ├── ПОСЛЕДОВАТЕЛЬНОСТИ ncbi_sequence_fetch
         ├── ПРОЧЕЕ     predictingthepast
         ├── СЛУЖЕБНЫЕ  uv · credentials · workflow_skill_creator
-        └── СВОИ       приём файла · сверка с ClinVar без сети · фармакогенетика · правила вывода
+        └── СВОИ       приём файла · сверка с ClinVar без сети · покрытие · фармакогенетика · частые болезни · отчёт
         │
         ▼
 Гипотезы для врача (никогда — диагнозы)
@@ -78,7 +78,7 @@ Hermes Agent — слой рассуждений
 
 Вендор-копия в `skills/science/` не правится: её целостность сверяется с
 `docs/upstream/science-skills.sha256`. Всё, что добавляет сам Vector Gene, лежит в
-`skills/vector/`. Своих навыков: 5.
+`skills/vector/`. Своих навыков: 8.
 
 | Навык | Что делает |
 |-------|------------|
@@ -86,6 +86,9 @@ Hermes Agent — слой рассуждений
 | `local_screening` | сверка всего файла с ClinVar без сети, с отметкой, что файл не проверяет |
 | `interpretation_rules` | правила вывода: наследование, звёзды, расхождения лабораторий, подтверждение находок чипа |
 | `pharmacogenomics` | диплотипы и препараты по таблицам PharmCAT, кроме CYP2D6 и HLA |
+| `coverage_report` | что файл проверил: 84 гена ACMG SF v3.3 и варианты, частые в России, — «эталон», «не прочитано», «нет на чипе» |
+| `common_disease_risk` | маркеры каталога GWAS, полигенные оценки PGS Catalog, локальная импутация чипа |
+| `genome_report` | `REPORT.md` для человека, `doctor.html` для врача, сверка готового текста с файлом |
 | `alphagenome_avi_public` | балл AVI для SNV без API-ключа, из публичного Tabix-архива |
 
 ## Пайплайн
@@ -104,8 +107,11 @@ FASTQ → fastqc → bwa mem (hg38, -R read group) → samtools collate → fixm
 Для готовых файлов чипа (23andMe, Genotek, AncestryDNA) первые шаги не нужны:
 
 ```
-файл чипа или VCF → genotype_intake → local_screening  → находки по одной: ClinVar, gnomAD
-                                    → pharmacogenomics → показать врачу
+файл чипа или VCF → genotype_intake → local_screening     → находки по одной: ClinVar, gnomAD
+                                    → coverage_report     → что проверено, а что нет
+                                    → pharmacogenomics    → показать врачу
+                                    → common_disease_risk → по желанию
+                                    → genome_report       → отчёт и страница для врача
 ```
 
 Команды — в [SKILL.md](SKILL.md#готовый-файл-чипа-или-vcf). Сквозные цепочки, которые коллекция держит намеренно:
@@ -186,8 +192,10 @@ python3 -m unittest discover -s tests         # свои навыки на си�
 
 - **Файлы пациента остаются на машине.** Рабочая копия `data/patient/` закрыта в
   `.gitignore` целиком; в git лежит только шаблон `data/patient.example/` с синтетикой.
-- **Весь файл сверяется локально.** `local_screening` и `pharmacogenomics` в сеть не ходят:
-  справочники скачиваются заранее целиком, одинаковые для всех.
+- **Весь файл сверяется локально.** Свои навыки не отправляют генотипы в сеть: справочники
+  скачиваются заранее, одинаковые для всех, импутация тоже идёт на машине.
+- **Отчёты содержат настоящие генотипы.** Их место — `data/patient/reports/`, а не `docs/`:
+  оттуда публикуется сайт.
 - **Наружу уходят запросы к базам.** Навыки обращаются к ClinVar/NCBI, gnomAD, GTEx,
   ENCODE, UCSC, Ensembl, UniProt, PDB, AlphaFold DB, ChEMBL, PubChem, openFDA,
   Open Targets, ClinicalTrials.gov, PubMed/Europe PMC/OpenAlex/arXiv/bioRxiv,
