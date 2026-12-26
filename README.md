@@ -15,7 +15,7 @@
 [![Source: Google DeepMind](https://img.shields.io/badge/Source-Google%20DeepMind-blueviolet.svg)](https://github.com/google-deepmind/science-skills)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-yellow.svg)](LICENSE)
 
-**Документация:** [Навыки](#навыки) · [Архитектура (live)](https://osmosy.github.io/vector-gene/docs/vector-gene.architecture.html) · [Ограничения](#ограничения)
+**Документация:** [Порядок работы](WORKFLOW.md) · [Для агентов](AGENTS.md) · [Навыки](#навыки) · [Архитектура (live)](https://osmosy.github.io/vector-gene/docs/vector-gene.architecture.html) · [Ограничения](#ограничения)
 
 </div>
 
@@ -114,7 +114,9 @@ FASTQ → fastqc → bwa mem (hg38, -R read group) → samtools collate → fixm
                                     → genome_report       → отчёт и страница для врача
 ```
 
-Команды — в [SKILL.md](SKILL.md#готовый-файл-чипа-или-vcf). Сквозные цепочки, которые коллекция держит намеренно:
+Весь путь от файла до врача, с опросом из vector-health, командами и условиями остановки, —
+в [WORKFLOW.md](WORKFLOW.md); он написан для любого агента. Короткий список команд — в
+[SKILL.md](SKILL.md#готовый-файл-чипа-или-vcf). Сквозные цепочки, которые коллекция держит намеренно:
 
 - `dbSNP → ClinVar → gnomAD → AlphaGenome → GTEx → ENCODE` — некодирующий вариант
 - `UniProt → InterPro → AlphaFold → Foldseek → STRING → PyMOL` — незнакомый белок
