@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VECTOR = ROOT / "skills/vector"
 for sub in ("_lib", "interpretation_rules/scripts", "local_screening/scripts",
             "genotype_intake/scripts", "pharmacogenomics/scripts", "coverage_report/scripts",
-            "common_disease_risk/scripts", "genome_report/scripts"):
+            "common_disease_risk/scripts", "genome_report/scripts", "lab_report_check/scripts"):
     sys.path.insert(0, str(VECTOR / sub))
 import tabix  # noqa: E402
 import vgkit as vg  # noqa: E402

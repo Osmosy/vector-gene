@@ -19,6 +19,8 @@ data/patient.example/reports/*
 genotypes.tsv.gz
 screening_checked.tsv
 doctor.html
+lab_check.md
+lab_check.json
 
 # Python
 __pycache__/

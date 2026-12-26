@@ -68,6 +68,7 @@ Apache-2.0. Оригинальные файлы апстрима сохране�
 | Каталог GWAS (NHGRI-EBI) | `common_disease_risk` | [условия EMBL-EBI](https://www.ebi.ac.uk/about/terms-of-use/), ссылаться на исходную работу |
 | PGS Catalog | `common_disease_risk` | условия EMBL-EBI и авторов каждой оценки, ссылаться на работу |
 | 1000 Genomes, 30x | `common_disease_risk` | открытые данные, просят ссылаться на источник |
+| Опубликованные работы о маркерах и тестах | `lab_report_check/references/` | ссылки на статьи; тексты не копировались |
 | Beagle 5.5 | `common_disease_risk`, по желанию | GNU GPL, скачивается отдельно и в репозиторий не входит |
 
 Правила выбора диплотипа написаны заново по описанию PharmCAT, код не копировался. Отчёт

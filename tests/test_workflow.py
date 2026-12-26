@@ -28,7 +28,7 @@ def commands() -> list[list[str]]:
 class Commands(unittest.TestCase):
     def test_scripts_and_flags_exist(self):
         found = commands()
-        self.assertGreaterEqual(len(found), 12)
+        self.assertGreaterEqual(len(found), 13)
         for words in found:
             path = next(w for w in words if w.endswith(".py"))
             self.assertTrue((ROOT / path).is_file(), path)
