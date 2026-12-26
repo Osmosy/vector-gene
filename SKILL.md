@@ -49,7 +49,8 @@ skills/science/            — 40 навыков Google DeepMind (Apache-2.0), �
 docs/upstream/             — лицензии и README апстрима (Apache-2.0 + SKILL_LICENSES)
 docs/archive/              — прежняя версия этого файла (v1, 28.06.2026)
 docs/vector-gene.architecture.html  — живая диаграмма (GitHub Pages)
-data/patient/              — OKF-шаблон данных пациента (синтетический)
+data/patient.example/      — OKF-шаблон данных пациента (синтетический)
+data/patient/              — рабочая копия с реальными данными, в git не попадает
 ```
 
 ## Как запускать научные навыки
@@ -178,6 +179,9 @@ AlphaGenome не предсказывает», а не поиск объясне
 при анализе таких генов это надо оговаривать явно (кейс RNU4ATAC).
 
 ## Данные пациента (OKF-шаблон)
+
+Рабочий каталог заводится копией шаблона: `cp -r data/patient.example data/patient`.
+`data/patient/` закрыт в `.gitignore` целиком, вместе с markdown-файлами.
 
 ```
 data/patient/

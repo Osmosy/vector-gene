@@ -3,8 +3,8 @@
 
 Каждая проверка появилась из реального дефекта, найденного при аудите 18.10.2026:
 
-- в репозитории не было каталога data/patient/, хотя README, SKILL.md и .gitignore
-  на него ссылались (шаблон пациента отсутствовал);
+- в репозитории не было шаблона пациента, хотя README, SKILL.md и .gitignore
+  на него ссылались;
 - NOTICE.md ссылался на upstream/, а файлы лежали в docs/upstream/ — шесть
   404-х ссылок;
 - README утверждал, что у каждого навыка есть scripts/ и references/, хотя у четырёх
@@ -202,13 +202,38 @@ def check_duplicates(root: Path) -> list[str]:
     return [f".gitignore: дубль {d}" for d in sorted(dups)]
 
 
+GENETIC_SUFFIXES = (".vcf", ".vcf.gz", ".gvcf.gz", ".bcf", ".bam", ".cram", ".fastq.gz", ".fq.gz")
+
+
+def check_private_data(root: Path) -> list[str]:
+    """В git не должно быть рабочего каталога пациента и генетических файлов.
+
+    .gitignore защищает только от случайного `git add`: файл, добавленный с -f или
+    до появления правила, он не остановит. Здесь смотрим, что реально отслеживается.
+    """
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-z"],
+            capture_output=True, text=True, check=True, timeout=30,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    errors: list[str] = []
+    for name in filter(None, out.split("\0")):
+        if name.startswith("data/patient/"):
+            errors.append(f"{name}: рабочие данные пациента в git (шаблон — data/patient.example/)")
+        elif name.lower().endswith(GENETIC_SUFFIXES):
+            errors.append(f"{name}: генетический файл в git")
+    return errors
+
+
 def check_patient_summary(root: Path) -> list[str]:
     """Числа в SUMMARY.md должны совпадать с таблицами в том же каталоге.
 
     Метки обязательны: если SUMMARY существует, а счётчика нет — это ошибка, а не повод
     пропустить проверку. Гипотезы считаются только со статусом «открыта».
     """
-    base = root / "data" / "patient"
+    base = root / "data" / "patient.example"
     summary = base / "SUMMARY.md"
     if not summary.is_file():
         return []
@@ -266,6 +291,7 @@ def main() -> int:
         "gitkeep": check_gitkeep(root),
         "gitignore_dups": check_duplicates(root),
         "patient_summary": check_patient_summary(root),
+        "private_data": check_private_data(root),
     }
     errors = [f"[{name}] {msg}" for name, msgs in checks.items() for msg in msgs]
 

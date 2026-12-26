@@ -152,8 +152,8 @@ permissive-архив «AlphaGenome 1 Variant Impact scores and Phred-scaled sco
 
 ## Приватность
 
-- **Файлы пациента остаются на машине.** `data/patient/` — локальный markdown;
-  реальные данные в репозиторий не коммитятся, в шаблонах только синтетика.
+- **Файлы пациента остаются на машине.** Рабочая копия `data/patient/` закрыта в
+  `.gitignore` целиком; в git лежит только шаблон `data/patient.example/` с синтетикой.
 - **Наружу уходят запросы к базам.** Навыки обращаются к ClinVar/NCBI, gnomAD, GTEx,
   ENCODE, UCSC, Ensembl, UniProt, PDB, AlphaFold DB, ChEMBL, PubChem, openFDA,
   Open Targets, ClinicalTrials.gov, PubMed/Europe PMC/OpenAlex/arXiv/bioRxiv,
