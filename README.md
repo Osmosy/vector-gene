@@ -49,7 +49,7 @@ Hermes Agent — слой рассуждений
         ├── ПОСЛЕДОВАТЕЛЬНОСТИ ncbi_sequence_fetch
         ├── ПРОЧЕЕ     predictingthepast
         ├── СЛУЖЕБНЫЕ  uv · credentials · workflow_skill_creator
-        └── СВОИ       приём файла · сверка с ClinVar без сети · покрытие · фармакогенетика · частые болезни · отчёт
+        └── СВОИ       приём файла · сверка с ClinVar без сети · покрытие · фармакогенетика · частые болезни · отчёт · сверка с лабораторией
         │
         ▼
 Гипотезы для врача (никогда — диагнозы)
@@ -78,7 +78,7 @@ Hermes Agent — слой рассуждений
 
 Вендор-копия в `skills/science/` не правится: её целостность сверяется с
 `docs/upstream/science-skills.sha256`. Всё, что добавляет сам Vector Gene, лежит в
-`skills/vector/`. Своих навыков: 8.
+`skills/vector/`. Своих навыков: 9.
 
 | Навык | Что делает |
 |-------|------------|
@@ -89,6 +89,7 @@ Hermes Agent — слой рассуждений
 | `coverage_report` | что файл проверил: 84 гена ACMG SF v3.3 и варианты, частые в России, — «эталон», «не прочитано», «нет на чипе» |
 | `common_disease_risk` | маркеры каталога GWAS, полигенные оценки PGS Catalog, локальная импутация чипа |
 | `genome_report` | `REPORT.md` для человека, `doctor.html` для врача, сверка готового текста с файлом |
+| `lab_report_check` | сверка отчёта лаборатории или личного кабинета с файлом: что подтверждается, а что нет |
 | `alphagenome_avi_public` | балл AVI для SNV без API-ключа, из публичного Tabix-архива |
 
 ## Пайплайн
@@ -111,6 +112,7 @@ FASTQ → fastqc → bwa mem (hg38, -R read group) → samtools collate → fixm
                                     → coverage_report     → что проверено, а что нет
                                     → pharmacogenomics    → показать врачу
                                     → common_disease_risk → по желанию
+                                    → lab_report_check    → если есть отчёт лаборатории
                                     → genome_report       → отчёт и страница для врача
 ```
 

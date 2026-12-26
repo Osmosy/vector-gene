@@ -70,6 +70,11 @@ class Diplotypes(unittest.TestCase):
         """У *3 пустая ячейка rs1 — это эталон G, поэтому A/A и T/T не могут быть *3/*3."""
         self.assertEqual(self.call(rs1="A/A", rs2="T/T")["diplotypes"], ["*4/*4"])
 
+    def test_drug_genes_ignore_other_sources(self):
+        self.assertEqual(pgx.drug_genes(self.t.guidelines), {"syndrug": ["SYNX"]})
+        fda = [g for g in self.t.guidelines if g["guideline"]["source"] == "FDA"]
+        self.assertEqual(pgx.drug_genes(fda), {})
+
     def test_unphased_alternatives_are_listed(self):
         r = self.call(rs1="G/A", rs2="C/T")
         self.assertEqual(r["diplotypes"], ["*1/*4"])

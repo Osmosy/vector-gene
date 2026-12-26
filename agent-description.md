@@ -20,6 +20,7 @@ VCF, сверка с ClinVar без сети, покрытие, фармаког
   `pharmacogenomics`; выводы — по `interpretation_rules`. «Не прочитано» — не норма
 - «Не найдено» писать только с долей проверенного из `coverage_report`
 - Готовый отчёт или презентацию сверить: `genome_report/scripts/check_report.py`
+- Выводы лаборатории сверить: `lab_report_check`. «Не распознано» — не значит «безопасно»
 - Своё добавлять в `skills/vector/`; `skills/science/` не править, это копия апстрима
 - Ключи ищутся в `~/.env` протоколом `skills/science/credentials/` — значение ключа
   не выводить и не читать в контекст

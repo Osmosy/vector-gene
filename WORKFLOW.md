@@ -90,6 +90,7 @@ uv run skills/vector/genotype_intake/scripts/intake.py data/patient/genetic/raw/
 | свои диагнозы, операции, реакции на лекарства и наркоз | что проверять в первую очередь | `HISTORY.md`, `PROBLEMS.md` |
 | анализы: значение, единица, норма лаборатории, дата | сверка находок с фактами | `MEASUREMENTS.md` |
 | планируются ли операция, новое лекарство, беременность | срочность вопросов врачу | `QUESTIONS.md` |
+| есть ли отчёт лаборатории или выписка из личного кабинета | сверка на шаге 9 | `reports/` |
 
 «Не знаю» записывать как «не знаю», незаданный вопрос — как «не спрошено».
 
@@ -205,14 +206,24 @@ uv run skills/vector/common_disease_risk/scripts/gwas.py \
 
 ## Шаг 9. Отчёт
 
-Навык: `genome_report`.
+Навыки: `lab_report_check`, `genome_report`.
+
+Если на шаге 3 нашёлся отчёт лаборатории, сначала сверить его с файлом. Пункты «Не распознано»
+разобрать вручную: это не значит «безопасно».
+
+```bash
+uv run skills/vector/lab_report_check/scripts/lab_check.py data/patient/reports/lab.docx \
+  --genetic data/patient/genetic --drugs data/patient/drugs --out-dir data/patient/reports
+```
+
+Затем собрать отчёт:
 
 ```bash
 uv run skills/vector/genome_report/scripts/report.py --genetic data/patient/genetic \
   --drugs data/patient/drugs --out-dir data/patient/reports
 ```
 
-Ключ `--consent-sensitive` добавить, только если в «Согласиях» записано «да». Заполнить места
+Ключ `--consent-sensitive` добавить к обеим командам, только если в «Согласиях» записано «да». Заполнить места
 `[ПОЯСНИТЬ: …]` со ссылками на источник, затем сверить текст с файлом:
 
 ```bash

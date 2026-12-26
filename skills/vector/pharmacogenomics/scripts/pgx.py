@@ -317,6 +317,23 @@ def drugs_for(gene: str, lookup: list, guidelines: list[dict]) -> list[dict]:
     return sorted(out.values(), key=lambda d: (d["drug"], d["source"]))
 
 
+def drug_genes(guidelines: list[dict]) -> dict[str, list[str]]:
+    """Все препараты с рекомендациями CPIC или DPWG и гены, от которых они зависят."""
+    out: dict[str, set[str]] = {}
+    for item in guidelines:
+        g = item["guideline"]
+        if g["source"] not in ("CPIC", "DPWG"):
+            continue
+        genes = {x["symbol"] for x in g.get("relatedGenes") or ()}
+        drugs = {c["name"] for c in g["relatedChemicals"]}
+        for rec in item["recommendations"]:
+            genes |= {k for key in rec.get("lookupKey") or () for k in key}
+            drugs |= {c["name"] for c in rec.get("relatedChemicals") or ()}
+        for name in drugs:
+            out.setdefault(name, set()).update(genes)
+    return {k: sorted(v) for k, v in sorted(out.items())}
+
+
 # ---------- отчёт ----------
 
 def phenotype_text(r: dict) -> str:
@@ -437,7 +454,8 @@ def cmd_call(a, tables, meta, by_pos) -> int:
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / "pgx.json").write_text(json.dumps(
-        {"pharmcat_tables": tables.version, "sample": meta, "genes": results},
+        {"pharmcat_tables": tables.version, "sample": meta, "genes": results,
+         "drug_genes": drug_genes(tables.guidelines)},
         ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (out / "pgx.md").write_text(to_markdown(results, meta, tables.version), encoding="utf-8")
     for r in results:

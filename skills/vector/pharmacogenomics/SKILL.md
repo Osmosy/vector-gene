@@ -20,7 +20,8 @@ uv run skills/vector/pharmacogenomics/scripts/pgx.py call \
   --genotypes data/patient/genetic/genotypes.tsv.gz --out-dir data/patient/drugs
 ```
 
-Результат: `pgx.md` для чтения и `pgx.json` для программ.
+Результат: `pgx.md` для чтения и `pgx.json` для программ. В `drug_genes` перечислены все препараты с
+рекомендациями и их гены: по нему `lab_report_check` отличает «назначение не меняется» от «не проверено».
 
 ## Как читать
 

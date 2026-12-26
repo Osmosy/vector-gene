@@ -24,6 +24,8 @@ tags: [genomics, personal-health, variants, alphagenome, clinvar, gnomad]
   по таблицам PharmCAT (кроме CYP2D6 и HLA)
 - Вопрос «а это проверено?» — `coverage_report`; частые болезни — `common_disease_risk`;
   итоговый отчёт, страница для врача и сверка любого текста с файлом — `genome_report`
+- Есть отчёт лаборатории или выписка из личного кабинета, и нужно понять, что в нём
+  подтверждается файлом, — `lab_report_check`
 - Проверка лабораторного отчёта по сырым данным
 
 ## Когда НЕ использовать
@@ -50,7 +52,7 @@ skills/science/            — 40 навыков Google DeepMind (Apache-2.0), �
   pubmed / europepmc / openalex / arxiv / biorxiv
   reactome / quickgo / embl_ebi_ols / ncbi_sequence_fetch / predictingthepast
   uv / credentials / workflow_skill_creator   — служебный слой
-skills/vector/             — навыки самого Vector Gene. Своих навыков: 8
+skills/vector/             — навыки самого Vector Gene. Своих навыков: 9
   genotype_intake          — приём файла: сборка, качество, мтДНК, перевод в GRCh38
   local_screening          — сверка всего файла с ClinVar без сети
   interpretation_rules     — правила вывода: наследование, звёзды, расхождения, чип
@@ -58,6 +60,7 @@ skills/vector/             — навыки самого Vector Gene. Своих
   coverage_report          — что проверено: гены ACMG SF и варианты, частые в России
   common_disease_risk      — маркеры GWAS, полигенные оценки, локальная импутация
   genome_report            — REPORT.md, страница для врача, сверка текста с файлом
+  lab_report_check         — сверка отчёта лаборатории с файлом генотипов
   alphagenome_avi_public   — балл AVI для SNV без API-ключа
 tests/                     — тесты своих навыков на синтетических данных
 docs/upstream/             — лицензии и README апстрима (Apache-2.0 + SKILL_LICENSES)
