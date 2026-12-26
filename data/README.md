@@ -5,7 +5,7 @@
 `data/patient/`: этот каталог закрыт в `.gitignore` целиком, вместе с markdown-файлами.
 
 ```bash
-cp -r data/patient.example data/patient   # завести рабочую копию, затем заменить синтетику
+python3 scripts/new_patient.py   # структура шаблона без вымышленных данных
 ```
 
 ```

@@ -14,7 +14,7 @@ VCF, сверка с ClinVar без сети, покрытие, фармаког
 - Источник аналитического слоя: https://github.com/google-deepmind/science-skills (Apache-2.0)
 
 ## Для агентов
-- Читай README.md первым, затем SKILL.md — там правила запуска и границы применимости
+- Вход — AGENTS.md; разбор файла от начала до врача — WORKFLOW.md; границы навыков — SKILL.md
 - Научные скрипты запускаются ТОЛЬКО через `uv run` (см. `skills/science/uv/`)
 - Готовый файл чипа или VCF: сначала `genotype_intake`, затем `local_screening` и
   `pharmacogenomics`; выводы — по `interpretation_rules`. «Не прочитано» — не норма
