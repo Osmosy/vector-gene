@@ -16,3 +16,5 @@ jobs:
       - uses: actions/checkout@v7
       - name: Проверка документации
         run: python3 scripts/validate_docs.py
+      - name: Тесты своих навыков
+        run: python3 -m unittest discover -s tests

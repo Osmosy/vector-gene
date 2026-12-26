@@ -48,7 +48,8 @@ Hermes Agent — слой рассуждений
         ├── ПУТИ/ОНТОЛОГИИ reactome · quickgo · embl_ebi_ols
         ├── ПОСЛЕДОВАТЕЛЬНОСТИ ncbi_sequence_fetch
         ├── ПРОЧЕЕ     predictingthepast
-        └── СЛУЖЕБНЫЕ  uv · credentials · workflow_skill_creator
+        ├── СЛУЖЕБНЫЕ  uv · credentials · workflow_skill_creator
+        └── СВОИ       приём файла · сверка с ClinVar без сети · фармакогенетика · правила вывода
         │
         ▼
 Гипотезы для врача (никогда — диагнозы)
@@ -73,6 +74,20 @@ Hermes Agent — слой рассуждений
 | Гуманитарные науки | 1 | PredictingThePast (Aeneas, Ithaca — древние тексты) |
 | Инфраструктура | 3 | uv, credentials, workflow_skill_creator |
 
+### Свои навыки
+
+Вендор-копия в `skills/science/` не правится: её целостность сверяется с
+`docs/upstream/science-skills.sha256`. Всё, что добавляет сам Vector Gene, лежит в
+`skills/vector/`. Своих навыков: 5.
+
+| Навык | Что делает |
+|-------|------------|
+| `genotype_intake` | приём файла чипа или VCF: сборка, доля прочитанного, пол, координаты мтДНК, перевод в GRCh38 |
+| `local_screening` | сверка всего файла с ClinVar без сети, с отметкой, что файл не проверяет |
+| `interpretation_rules` | правила вывода: наследование, звёзды, расхождения лабораторий, подтверждение находок чипа |
+| `pharmacogenomics` | диплотипы и препараты по таблицам PharmCAT, кроме CYP2D6 и HLA |
+| `alphagenome_avi_public` | балл AVI для SNV без API-ключа, из публичного Tabix-архива |
+
 ## Пайплайн
 
 Инструменты пайплайна (`fastqc`, `bwa`, `samtools`, `bcftools`) — внешние: в коллекции
@@ -86,8 +101,14 @@ FASTQ → fastqc → bwa mem (hg38, -R read group) → samtools collate → fixm
 ```
 
 Для WGS рекомендуемый путь — GATK/DeepVariant; выше минимальный пример для панели/WES.
-Для готовых SNP-таблиц (23andMe, Genotek, Atlas) первые шаги не нужны — аннотация
-начинается сразу. Сквозные цепочки, которые коллекция держит намеренно:
+Для готовых файлов чипа (23andMe, Genotek, AncestryDNA) первые шаги не нужны:
+
+```
+файл чипа или VCF → genotype_intake → local_screening  → находки по одной: ClinVar, gnomAD
+                                    → pharmacogenomics → показать врачу
+```
+
+Команды — в [SKILL.md](SKILL.md#готовый-файл-чипа-или-vcf). Сквозные цепочки, которые коллекция держит намеренно:
 
 - `dbSNP → ClinVar → gnomAD → AlphaGenome → GTEx → ENCODE` — некодирующий вариант
 - `UniProt → InterPro → AlphaFold → Foldseek → STRING → PyMOL` — незнакомый белок
@@ -130,15 +151,26 @@ ClinVar, dbSNP, PubMed, openFDA, NCBI работают без ключа, но �
 **AlphaGenome без ключа.** Для SNV AVI (`raw_score` + `PHRED`, GRCh38) есть публичный
 permissive-архив «AlphaGenome 1 Variant Impact scores and Phred-scaled scores»
 (88,5 ГБ Tabix, <https://deepmind.google.com/science/alphagenome/downloads>).
-`skills/science/alphagenome_variant_impact_score/scripts/alphagenome_atlas_avi_public.py`
-читает только нужные BGZF-блоки по HTTP Range (плюс `.tbi` 3,2 МБ):
-`uv run … 'chr2:26477210:G>A' --format json`. Без `top_modality`/feature importance —
+Навык `skills/vector/alphagenome_avi_public/` читает только нужные BGZF-блоки по HTTP
+Range (плюс `.tbi` 3,2 МБ): `uv run … 'chr19:11105588:G>A' --format json`. Без `top_modality`/feature importance —
 для них нужен API-ключ. Первый вызов ~10–15 с, далее 3–6 с/SNV.
 Проверка ключа идёт протоколом `skills/science/credentials/` — значение в контекст
 модели не попадает.
 
+## Проверка
+
+```bash
+python3 scripts/validate_docs.py              # документация, вендор-копия, защита данных
+python3 -m unittest discover -s tests         # свои навыки на синтетических данных
+```
+
+Тесты `test_pgx_pharmcat.py` сверяют выбор диплотипов с тестами самого PharmCAT и
+пропускаются, если его копии нет: `fetch_refs.py pharmcat`.
+
 ## Ограничения
 
+- **Чип проверяет малую часть известных патогенных вариантов**, а его редкие находки часто
+  ложные. Отчёты показывают долю проверенного; любую находку подтверждает клинический тест.
 - **AlphaGenome — Research Use Only.** Клиническое применение запрещено условиями
   доступа к API; выводы только как гипотезы.
 - **WGS требует ресурсов** (~100 ГБ FASTQ и выравнивание на hg38) — на ноутбуке
@@ -152,8 +184,10 @@ permissive-архив «AlphaGenome 1 Variant Impact scores and Phred-scaled sco
 
 ## Приватность
 
-- **Файлы пациента остаются на машине.** `data/patient/` — локальный markdown;
-  реальные данные в репозиторий не коммитятся, в шаблонах только синтетика.
+- **Файлы пациента остаются на машине.** Рабочая копия `data/patient/` закрыта в
+  `.gitignore` целиком; в git лежит только шаблон `data/patient.example/` с синтетикой.
+- **Весь файл сверяется локально.** `local_screening` и `pharmacogenomics` в сеть не ходят:
+  справочники скачиваются заранее целиком, одинаковые для всех.
 - **Наружу уходят запросы к базам.** Навыки обращаются к ClinVar/NCBI, gnomAD, GTEx,
   ENCODE, UCSC, Ensembl, UniProt, PDB, AlphaFold DB, ChEMBL, PubChem, openFDA,
   Open Targets, ClinicalTrials.gov, PubMed/Europe PMC/OpenAlex/arXiv/bioRxiv,

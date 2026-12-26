@@ -13,7 +13,7 @@ Scope:   SNVs only (GRCh38, 1-based), AlphaGenome 1 AVI. No top-modality / featu
          importances — those need the API-key Atlas client.
 
 Usage:
-  python3 alphagenome_atlas_avi_public.py chr2:26477210:G>A
+  python3 alphagenome_atlas_avi_public.py chr19:11105588:G>A
   python3 alphagenome_atlas_avi_public.py --input_file variants.txt --format json -o out.json
 """
 import argparse, gzip, io, json, os, struct, sys, time, urllib.request

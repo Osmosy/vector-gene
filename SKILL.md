@@ -1,7 +1,7 @@
 ---
 name: vector-gene
-description: "Personal genomics: patient template + 40 science skills."
-version: 2.0.0
+description: "Personal genomics: patient template, local chip/VCF screening + 40 science skills."
+version: 2.1.0
 author: Osmosy
 based_on: google-deepmind/science-skills (Apache-2.0) + Rai220/my-health-public
 tags: [genomics, personal-health, variants, alphagenome, clinvar, gnomad]
@@ -18,8 +18,10 @@ tags: [genomics, personal-health, variants, alphagenome, clinvar, gnomad]
 - Нужна аннотация варианта: что о нём известно клинически (ClinVar), как часто
   встречается (gnomAD), где ген экспрессируется (GTEx), что рядом регуляторного
   (ENCODE), как предсказано функциональное влияние (AlphaGenome AVI)
-- Фармакогенетика: CYP2C9/CYP2C19/VKORC1/CYP4F2 и другие гены метаболизма —
-  **ручная сверка с PharmGKB/CPIC; отдельного навыка в коллекции нет**
+- Нужен полный обзор файла чипа или VCF: что из известных патогенных вариантов есть,
+  чего нет и что файл не проверяет — `local_screening`, без отправки вариантов в сеть
+- Фармакогенетика: CYP2C9/CYP2C19/VKORC1/SLCO1B1 и другие гены — `pharmacogenomics`
+  по таблицам PharmCAT (кроме CYP2D6 и HLA)
 - Проверка лабораторного отчёта по сырым данным
 
 ## Когда НЕ использовать
@@ -46,10 +48,18 @@ skills/science/            — 40 навыков Google DeepMind (Apache-2.0), �
   pubmed / europepmc / openalex / arxiv / biorxiv
   reactome / quickgo / embl_ebi_ols / ncbi_sequence_fetch / predictingthepast
   uv / credentials / workflow_skill_creator   — служебный слой
+skills/vector/             — навыки самого Vector Gene. Своих навыков: 5
+  genotype_intake          — приём файла: сборка, качество, мтДНК, перевод в GRCh38
+  local_screening          — сверка всего файла с ClinVar без сети
+  interpretation_rules     — правила вывода: наследование, звёзды, расхождения, чип
+  pharmacogenomics         — диплотипы и препараты по таблицам PharmCAT
+  alphagenome_avi_public   — балл AVI для SNV без API-ключа
+tests/                     — тесты своих навыков на синтетических данных
 docs/upstream/             — лицензии и README апстрима (Apache-2.0 + SKILL_LICENSES)
 docs/archive/              — прежняя версия этого файла (v1, 28.06.2026)
 docs/vector-gene.architecture.html  — живая диаграмма (GitHub Pages)
-data/patient/              — OKF-шаблон данных пациента (синтетический)
+data/patient.example/      — OKF-шаблон данных пациента (синтетический)
+data/patient/              — рабочая копия с реальными данными, в git не попадает
 ```
 
 ## Как запускать научные навыки
@@ -86,18 +96,40 @@ ClinVar, dbSNP, PubMed, openFDA, NCBI работают без ключа, но �
 Для SNV AVI **raw_score + PHRED** можно получить без ключа из публичного
 permissive-архива «AlphaGenome 1 Variant Impact scores and Phred-scaled scores»
 (88,5 ГБ Tabix, GRCh38, <https://deepmind.google.com/science/alphagenome/downloads>):
-`scripts/alphagenome_atlas_avi_public.py` в навыке `alphagenome_variant_impact_score`
-читает только нужные BGZF-блоки по HTTP Range (плюс одноразовый `.tbi` 3,2 МБ):
+навык `skills/vector/alphagenome_avi_public/` читает только нужные
+BGZF-блоки по HTTP Range (плюс одноразовый `.tbi` 3,2 МБ):
 
 ```bash
-uv run skills/science/alphagenome_variant_impact_score/scripts/alphagenome_atlas_avi_public.py \
-  'chr2:26477210:G>A' --format json
+uv run skills/vector/alphagenome_avi_public/scripts/alphagenome_atlas_avi_public.py \
+  'chr19:11105588:G>A' --format json
 ```
 
 Поля: `raw_score`, `phred` (`avi_phred`), производный `avi_quantile`. Только SNV,
 AlphaGenome 1; без `top_modality`/feature importance — для них нужен API-ключ и
 `alphagenome_atlas_avi.py query ... --include_features`. В bash вариант — в кавычках.
 
+
+## Готовый файл чипа или VCF
+
+Порядок обязателен: без приёма файла легко получить ложные находки из-за сборки,
+условных ALT и старых координат мтДНК.
+
+```bash
+S=skills/vector; G=data/patient/genetic
+uv run $S/local_screening/scripts/fetch_refs.py                     # один раз: справочники
+uv run $S/genotype_intake/scripts/intake.py $G/raw/sample.vcf \
+  --chain ~/.cache/vector-gene/GRCh37_to_GRCh38.chain.gz --out-dir $G
+uv run $S/local_screening/scripts/screen.py --genotypes $G/genotypes.tsv.gz --out-dir $G
+uv run $S/pharmacogenomics/scripts/pgx.py call --genotypes $G/genotypes.tsv.gz \
+  --out-dir data/patient/drugs
+```
+
+1. Прочитать `intake.md` и назвать пользователю замечания к качеству файла.
+2. Находки из `screening.md` перепроверить по одной через `clinvar_database` и
+   `gnomad_database`, затем при необходимости `alphagenome_*`, `gtex_database`.
+3. Выводы писать по `skills/vector/interpretation_rules/SKILL.md`: долю проверенного
+   указывать всегда, находки чипа до клинического теста считать гипотезами.
+4. `pgx.md` показать вместе со списком непроверенных аллелей.
 
 ## Пайплайн: сырые данные → варианты → аннотация
 
@@ -143,7 +175,8 @@ bcftools mpileup -f ref/hg38.fa aligned/sample.markdup.bam | bcftools call -mv -
 Аннотацию делает агент навыками, а не сам: `dbsnp_database` (rsID → координаты) →
 `clinvar_database` → `gnomad_database` → `alphagenome_*` → `gtex_database` →
 `encode_ccres_database`.
-Для 23andMe/Genotek (готовые SNP-таблицы) шаги 1–4 не нужны, начинается сразу с аннотации.
+Для 23andMe/Genotek (готовые SNP-таблицы) шаги 1–4 не нужны: сначала `genotype_intake`,
+см. раздел «Готовый файл чипа или VCF».
 
 Сквозные цепочки, которые коллекция держит намеренно:
 
@@ -179,6 +212,9 @@ AlphaGenome не предсказывает», а не поиск объясне
 
 ## Данные пациента (OKF-шаблон)
 
+Рабочий каталог заводится копией шаблона: `cp -r data/patient.example data/patient`.
+`data/patient/` закрыт в `.gitignore` целиком, вместе с markdown-файлами.
+
 ```
 data/patient/
 ├── SUMMARY.md HISTORY.md MEASUREMENTS.md MEDS.md PROBLEMS.md
@@ -212,6 +248,8 @@ data/patient/
 ## Приватность
 
 - **Локально:** файлы пациента в `data/patient/`, markdown; в репозиторий не попадают.
+- **Полный список вариантов наружу не отправлять.** Для этого есть `local_screening` и
+  `pharmacogenomics`: справочники скачиваются целиком, сверка идёт на машине.
 - **Наружу:** запросы навыков к внешним базам (ClinVar/NCBI, gnomAD, GTEx, ENCODE,
   UCSC, Ensembl, UniProt, PDB, AlphaFold DB, ChEMBL, PubChem, openFDA, Open Targets,
   ClinicalTrials.gov, PubMed/Europe PMC/OpenAlex/arXiv/bioRxiv, Reactome, QuickGO, OLS,
@@ -230,7 +268,7 @@ data/patient/
 - Навыки: [google-deepmind/science-skills](https://github.com/google-deepmind/science-skills) (Apache-2.0)
 - AlphaGenome Atlas: [deepmind.google.com/science/alphagenome/atlas](https://deepmind.google.com/science/alphagenome/atlas)
 - Основание шаблона: [Rai220/my-health-public](https://github.com/Rai220/my-health-public)
-- Базы: [ClinVar](https://www.ncbi.nlm.nih.gov/clinvar/) · [gnomAD](https://gnomad.broadinstitute.org/) · [dbSNP](https://www.ncbi.nlm.nih.gov/snp/) · [GTEx](https://gtexportal.org/) · [PharmGKB](https://www.pharmgkb.org/)
+- Базы: [ClinVar](https://www.ncbi.nlm.nih.gov/clinvar/) · [gnomAD](https://gnomad.broadinstitute.org/) · [dbSNP](https://www.ncbi.nlm.nih.gov/snp/) · [GTEx](https://gtexportal.org/) · [ClinPGx](https://www.clinpgx.org/) (бывшие PharmGKB и CPIC) · [GenCC](https://thegencc.org/)
 - DeepMind AlphaMissense: [github.com/google-deepmind/alphamissense](https://github.com/google-deepmind/alphamissense)
 
 > Выводы агента — гипотезы для обсуждения с врачом, не медицинские назначения.

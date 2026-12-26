@@ -1,9 +1,23 @@
-# Реальные данные пациента не коммитятся никогда — только синтетика в шаблоне
-data/patient/genetic/raw/*
-!data/patient/genetic/raw/.gitkeep
-data/patient/reports/*
-!data/patient/reports/.gitkeep
+# Реальные данные пациента не коммитятся никогда: каталог закрыт целиком.
+# Шаблон с синтетикой лежит отдельно, в data/patient.example/.
+data/patient/
+data/patient.example/genetic/raw/*
+!data/patient.example/genetic/raw/.gitkeep
+data/patient.example/reports/*
+!data/patient.example/reports/.gitkeep
 .patient-private/
+
+# Генетические файлы не коммитятся, где бы они ни лежали
+*.vcf
+*.vcf.gz
+*.gvcf.gz
+*.bcf
+*.bam
+*.cram
+*.fastq.gz
+*.fq.gz
+genotypes.tsv.gz
+screening_checked.tsv
 
 # Python
 __pycache__/

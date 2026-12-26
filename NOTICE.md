@@ -48,3 +48,21 @@ Apache-2.0. Оригинальные файлы апстрима сохране�
   противоречить такому соглашению.
 - **PyMOL** — сам навык только управляет установленным PyMOL; лицензия PyMOL отдельная
   (Schrödinger), см. ссылку в SKILL_LICENSES.
+
+## Источники данных своих навыков (`skills/vector/`)
+
+В репозитории лежит только эталон мтДНК. Остальное скачивает `fetch_refs.py` на машину
+пользователя, в `~/.cache/vector-gene`.
+
+| Источник | Где используется | Условия |
+|----------|------------------|---------|
+| rCRS, NC_012920.1 (NCBI) | `genotype_intake/references/` | общедоступная последовательность GenBank/RefSeq |
+| Chain-файл GRCh37→GRCh38 (Ensembl) | `genotype_intake` | без ограничений, [условия Ensembl](https://www.ensembl.org/info/about/legal/disclaimer.html) |
+| ClinVar (NCBI) | `local_screening` | общедоступные данные, просят ссылаться на источник |
+| GenCC | `interpretation_rules` | CC0 1.0, [thegencc.org](https://thegencc.org/) |
+| gnomAD v2 (набор GATK) | `local_screening`, по желанию | без ограничений, просят ссылаться на источник |
+| PharmCAT v3.5.1 | `pharmacogenomics` | код MPL-2.0; данные ClinPGx — CC BY-SA 4.0 |
+
+Правила выбора диплотипа написаны заново по описанию PharmCAT, код не копировался. Отчёт
+`pgx.md` содержит данные ClinPGx: при публикации указать источник и сохранить лицензию
+CC BY-SA 4.0.
