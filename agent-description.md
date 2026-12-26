@@ -5,7 +5,8 @@
 Личная геномика: структурированные данные пациента в Markdown (OKF) + 40 научных
 навыков Google DeepMind (ClinVar, gnomAD, GTEx, AlphaGenome, UniProt и другие),
 вендоренных в `skills/science/`, + свои навыки в `skills/vector/`: приём файла чипа или
-VCF, сверка с ClinVar без сети, фармакогенетика по таблицам PharmCAT, правила вывода.
+VCF, сверка с ClinVar без сети, покрытие, фармакогенетика по таблицам PharmCAT, частые
+болезни, правила вывода, итоговый отчёт.
 
 ## Связанные проекты
 - Хаб: https://github.com/Osmosy/vector-work
@@ -17,6 +18,8 @@ VCF, сверка с ClinVar без сети, фармакогенетика п�
 - Научные скрипты запускаются ТОЛЬКО через `uv run` (см. `skills/science/uv/`)
 - Готовый файл чипа или VCF: сначала `genotype_intake`, затем `local_screening` и
   `pharmacogenomics`; выводы — по `interpretation_rules`. «Не прочитано» — не норма
+- «Не найдено» писать только с долей проверенного из `coverage_report`
+- Готовый отчёт или презентацию сверить: `genome_report/scripts/check_report.py`
 - Своё добавлять в `skills/vector/`; `skills/science/` не править, это копия апстрима
 - Ключи ищутся в `~/.env` протоколом `skills/science/credentials/` — значение ключа
   не выводить и не читать в контекст

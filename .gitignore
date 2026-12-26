@@ -18,6 +18,7 @@ data/patient.example/reports/*
 *.fq.gz
 genotypes.tsv.gz
 screening_checked.tsv
+doctor.html
 
 # Python
 __pycache__/

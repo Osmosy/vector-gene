@@ -6,6 +6,7 @@
 запрашиваются целые файлы, одинаковые для всех.
 
   uv run fetch_refs.py                      # базовый набор: chain clinvar gencc pharmcat
+  uv run fetch_refs.py gwas                 # каталог GWAS для common_disease_risk
   uv run fetch_refs.py gnomad-af            # частоты, около 3 ГБ, по явной просьбе
   uv run fetch_refs.py --list
 """
@@ -46,6 +47,12 @@ SOURCES = {
         "file": "af-only-gnomad.hg38.vcf.gz", "size": "около 3 ГБ", "refresh": False,
         "url": "https://storage.googleapis.com/gatk-best-practices/somatic-hg38/af-only-gnomad.hg38.vcf.gz",
         "what": "частоты аллелей gnomAD v2 в GRCh38 (набор GATK)",
+    },
+    "gwas": {
+        "file": "gwas-associations.zip", "size": "от 60 МБ", "refresh": True,
+        "url": "https://ftp.ebi.ac.uk/pub/databases/gwas/releases/latest/"
+               "gwas-catalog-associations_ontology-annotated-full.zip",
+        "what": "все ассоциации каталога GWAS, GRCh38",
     },
     "pharmcat": {
         "file": "PharmCAT", "size": "около 100 МБ", "refresh": False, "git": PHARMCAT_TAG,

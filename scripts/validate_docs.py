@@ -280,6 +280,8 @@ def check_private_data(root: Path) -> list[str]:
             errors.append(f"{name}: рабочие данные пациента в git (шаблон — data/patient.example/)")
         elif name.lower().endswith(GENETIC_SUFFIXES):
             errors.append(f"{name}: генетический файл в git")
+        elif name.rsplit("/", 1)[-1] in ("REPORT.md", "doctor.html"):
+            errors.append(f"{name}: отчёт с генотипами в git, его место — data/patient/reports/")
     return errors
 
 

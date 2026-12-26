@@ -4,14 +4,19 @@
 не проверить определение сборки и системы координат.
 """
 
+import gzip
+import struct
 import sys
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 VECTOR = ROOT / "skills/vector"
 for sub in ("_lib", "interpretation_rules/scripts", "local_screening/scripts",
-            "genotype_intake/scripts", "pharmacogenomics/scripts"):
+            "genotype_intake/scripts", "pharmacogenomics/scripts", "coverage_report/scripts",
+            "common_disease_risk/scripts", "genome_report/scripts"):
     sys.path.insert(0, str(VECTOR / sub))
+import tabix  # noqa: E402
 import vgkit as vg  # noqa: E402
 
 SHIFT = 5000            # синтетический участок chr20 сдвинут в GRCh38 на 5000
@@ -121,3 +126,71 @@ def gencc_tsv() -> str:
             ("SYNAD", "Autosomal dominant")]
     return "gene_symbol\tdisease_curie\tclassification_title\tmoi_title\n" + "".join(
         f"{g}\tMONDO:0000001\tDefinitive\t{m}\n" for g, m in rows)
+
+
+# ---------- BGZF и индекс .tbi: чтобы проверить чтение по частям без htslib ----------
+
+def _block(data: bytes) -> bytes:
+    c = zlib.compressobj(6, zlib.DEFLATED, -15)
+    body = c.compress(data) + c.flush()
+    return (b"\x1f\x8b\x08\x04\0\0\0\0\0\xff\x06\0BC\x02\0" + struct.pack("<H", len(body) + 25) + body
+            + struct.pack("<II", zlib.crc32(data), len(data)))
+
+
+def write_bgzf(path, text: str, size: int = 400) -> None:
+    """VCF в BGZF с маленькими блоками и индексом рядом: строки часто рвутся на границе блоков."""
+    raw = text.encode()
+    chunks = [raw[i:i + size] for i in range(0, len(raw), size)]
+    starts, packed = [], b""
+    for c in chunks:
+        starts.append(len(packed))
+        packed += _block(c)
+    Path(path).write_bytes(packed + _block(b""))
+
+    def virtual(offset: int) -> int:
+        return starts[offset // size] << 16 | offset % size if offset < len(raw) else len(packed) << 16
+
+    refs, at = {}, 0
+    for line in raw.splitlines(keepends=True):
+        if not line.startswith(b"#"):
+            f = line.split(b"\t", 5)
+            beg = int(f[1]) - 1
+            end = beg + len(f[3])
+            number = next(first + (beg >> shift) for shift, first in reversed(tabix.LEVELS)
+                          if beg >> shift == (end - 1) >> shift)
+            bins, linear = refs.setdefault(f[0], ({}, {}))
+            bins.setdefault(number, []).append((virtual(at), virtual(at + len(line))))
+            linear.setdefault(beg >> 14, virtual(at))
+        at += len(line)
+    names = b"".join(n + b"\0" for n in refs)
+    out = b"TBI\x01" + struct.pack("<8i", len(refs), 2, 1, 2, 0, 35, 0, len(names)) + names
+    for bins, linear in refs.values():
+        out += struct.pack("<i", len(bins))
+        for number, chunk in bins.items():
+            out += struct.pack("<Ii", number, len(chunk)) + b"".join(struct.pack("<QQ", *c) for c in chunk)
+        last, table = 0, []
+        for i in range(max(linear) + 1):
+            last = linear.get(i, last)
+            table.append(last)
+        out += struct.pack(f"<i{len(table)}Q", len(table), *table)
+    Path(str(path) + ".tbi").write_bytes(gzip.compress(out))
+
+
+# ---------- частые болезни ----------
+
+GWAS_HEAD = ("PUBMEDID\tINITIAL SAMPLE SIZE\tCHR_ID\tCHR_POS\tMAPPED_GENE\tSTRONGEST SNP-RISK ALLELE\t"
+             "RISK ALLELE FREQUENCY\tP-VALUE\tOR or BETA\t95% CI (TEXT)\tMAPPED_TRAIT_URI\n")
+
+
+def gwas_row(rsid, allele, pos, value, p="1E-20", raf="0.3", ci="[1.1-1.3]", chrom="20", trait="MONDO_0005148",
+             sample="5,000 European ancestry cases, 9,000 European ancestry controls"):
+    return (f"1\t{sample}\t{chrom}\t{pos}\tSYNGENE\t{rsid}-{allele}\t{raf}\t{p}\t{value}\t{ci}\t"
+            f"http://purl.obolibrary.org/obo/{trait}\n")
+
+
+def genotype_table(path, rows, platform="chip", sex="undetermined") -> None:
+    """genotypes.tsv.gz напрямую: (id, хромосома, позиция GRCh38, ref, alt, a1, a2, состояние)."""
+    with gzip.open(path, "wt", encoding="utf-8") as fh:
+        vg.write_header(fh, {"source": "synthetic.vcf", "build": "GRCh38", "platform": platform, "sex": sex})
+        for ident, chrom, pos, ref, alt, a1, a2, state in rows:
+            vg.write_row(fh, vg.Geno(ident, chrom, pos, ref, alt, a1, a2, state, False, chrom, pos))

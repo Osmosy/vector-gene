@@ -1,7 +1,7 @@
 ---
 name: vector-gene
 description: "Personal genomics: patient template, local chip/VCF screening + 40 science skills."
-version: 2.1.0
+version: 2.2.0
 author: Osmosy
 based_on: google-deepmind/science-skills (Apache-2.0) + Rai220/my-health-public
 tags: [genomics, personal-health, variants, alphagenome, clinvar, gnomad]
@@ -22,6 +22,8 @@ tags: [genomics, personal-health, variants, alphagenome, clinvar, gnomad]
   чего нет и что файл не проверяет — `local_screening`, без отправки вариантов в сеть
 - Фармакогенетика: CYP2C9/CYP2C19/VKORC1/SLCO1B1 и другие гены — `pharmacogenomics`
   по таблицам PharmCAT (кроме CYP2D6 и HLA)
+- Вопрос «а это проверено?» — `coverage_report`; частые болезни — `common_disease_risk`;
+  итоговый отчёт, страница для врача и сверка любого текста с файлом — `genome_report`
 - Проверка лабораторного отчёта по сырым данным
 
 ## Когда НЕ использовать
@@ -48,11 +50,14 @@ skills/science/            — 40 навыков Google DeepMind (Apache-2.0), �
   pubmed / europepmc / openalex / arxiv / biorxiv
   reactome / quickgo / embl_ebi_ols / ncbi_sequence_fetch / predictingthepast
   uv / credentials / workflow_skill_creator   — служебный слой
-skills/vector/             — навыки самого Vector Gene. Своих навыков: 5
+skills/vector/             — навыки самого Vector Gene. Своих навыков: 8
   genotype_intake          — приём файла: сборка, качество, мтДНК, перевод в GRCh38
   local_screening          — сверка всего файла с ClinVar без сети
   interpretation_rules     — правила вывода: наследование, звёзды, расхождения, чип
   pharmacogenomics         — диплотипы и препараты по таблицам PharmCAT
+  coverage_report          — что проверено: гены ACMG SF и варианты, частые в России
+  common_disease_risk      — маркеры GWAS, полигенные оценки, локальная импутация
+  genome_report            — REPORT.md, страница для врача, сверка текста с файлом
   alphagenome_avi_public   — балл AVI для SNV без API-ключа
 tests/                     — тесты своих навыков на синтетических данных
 docs/upstream/             — лицензии и README апстрима (Apache-2.0 + SKILL_LICENSES)
@@ -122,7 +127,12 @@ uv run $S/genotype_intake/scripts/intake.py $G/raw/sample.vcf \
 uv run $S/local_screening/scripts/screen.py --genotypes $G/genotypes.tsv.gz --out-dir $G
 uv run $S/pharmacogenomics/scripts/pgx.py call --genotypes $G/genotypes.tsv.gz \
   --out-dir data/patient/drugs
+uv run $S/coverage_report/scripts/coverage.py --genotypes $G/genotypes.tsv.gz --out-dir $G
+uv run $S/genome_report/scripts/report.py --genetic $G --drugs data/patient/drugs \
+  --out-dir data/patient/reports
 ```
+
+Частые болезни считаются отдельно и по желанию: `skills/vector/common_disease_risk/SKILL.md`.
 
 1. Прочитать `intake.md` и назвать пользователю замечания к качеству файла.
 2. Находки из `screening.md` перепроверить по одной через `clinvar_database` и
@@ -130,6 +140,9 @@ uv run $S/pharmacogenomics/scripts/pgx.py call --genotypes $G/genotypes.tsv.gz \
 3. Выводы писать по `skills/vector/interpretation_rules/SKILL.md`: долю проверенного
    указывать всегда, находки чипа до клинического теста считать гипотезами.
 4. `pgx.md` показать вместе со списком непроверенных аллелей.
+5. До отчёта спросить, хочет ли человек знать результаты по генам из списка `SENSITIVE`.
+6. Любой готовый текст с генотипами, в том числе презентацию, сверить:
+   `genome_report/scripts/check_report.py`. Отчёты хранить в `data/patient/reports/`.
 
 ## Пайплайн: сырые данные → варианты → аннотация
 
