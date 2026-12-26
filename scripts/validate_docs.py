@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -34,6 +35,8 @@ TABLE_ROW_RE = re.compile(r"^\|\s*[^|]+\|\s*(\d+)\s*\|")
 PY_COUNT_RE = re.compile(r"(\d+)\s+Python-скрипт")
 LINES_RE = re.compile(r"(\d+)\s+строк(?:и)?\s+инструкций")
 SKILLS_TEXT_RE = re.compile(r"\b(\d+)\s+(?:[а-яё]+\s+)?навыков")
+OWN_SKILLS_RE = re.compile(r"Своих навыков: (\d+)")
+VENDOR_MANIFEST = Path("docs") / "upstream" / "science-skills.sha256"
 
 
 def read(path: Path) -> str:
@@ -102,7 +105,7 @@ def check_counts(root: Path) -> list[str]:
         elif found != {actual}:
             errors.append(f"{label}: числа {sorted(found)}, а каталогов {actual}")
 
-    # 66 Python-скриптов
+    # Python-скрипты
     m = PY_COUNT_RE.search(readme_text)
     if not m:
         errors.append("README: нет фразы «N Python-скриптов»")
@@ -111,7 +114,7 @@ def check_counts(root: Path) -> list[str]:
         if int(m.group(1)) != real:
             errors.append(f"README: {m.group(1)} Python-скриптов, реально {real}")
 
-    # 8334 строки инструкций
+    # строки инструкций
     m = LINES_RE.search(readme_text)
     if not m:
         errors.append("README: нет фразы «N строки инструкций»")
@@ -146,6 +149,57 @@ def check_group_table(root: Path) -> list[str]:
     if total != actual:
         return [f"README: сумма групп {total}, а каталогов {actual}"]
     return []
+
+
+def check_own_skills(root: Path) -> list[str]:
+    """Свои навыки живут в skills/vector/ и считаются отдельно от вендор-копии."""
+    base = root / "skills" / "vector"
+    if not base.is_dir():
+        return []
+    names = sorted(p.name for p in base.iterdir() if (p / "SKILL.md").is_file())
+    errors: list[str] = []
+    for filename in ("README.md", "SKILL.md"):
+        text = read(root / filename)
+        found = {int(n) for n in OWN_SKILLS_RE.findall(text)}
+        if found != {len(names)}:
+            errors.append(f"{filename}: «Своих навыков: {sorted(found) or 'нет'}», а каталогов {len(names)}")
+        errors += [f"{filename}: не упомянут skills/vector/{n}" for n in names if n not in text]
+    return errors
+
+
+def check_vendor(root: Path) -> list[str]:
+    """skills/science — копия апстрима без правок: иначе обновление молча сотрёт изменения.
+
+    Манифест строится при обновлении копии:
+        (cd skills/science && git ls-files -z | sort -z | xargs -0 sha256sum) \\
+          > docs/upstream/science-skills.sha256
+    """
+    manifest = root / VENDOR_MANIFEST
+    if not manifest.is_file():
+        return [f"нет {VENDOR_MANIFEST}"]
+    expected: dict[str, str] = {}
+    for line in read(manifest).splitlines():
+        digest, _, name = line.partition("  ")
+        if name:
+            expected[name] = digest
+    base = root / "skills" / "science"
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(base), "ls-files", "-z"],
+            capture_output=True, text=True, check=True, timeout=30,
+        ).stdout
+        actual = set(filter(None, out.split("\0")))
+    except (OSError, subprocess.SubprocessError):
+        actual = set(expected)
+    errors = [f"skills/science/{n}: файла нет в апстриме, место своим навыкам — skills/vector/"
+              for n in sorted(actual - set(expected))]
+    for name, digest in sorted(expected.items()):
+        path = base / name
+        if not path.is_file():
+            errors.append(f"skills/science/{name}: файл апстрима отсутствует")
+        elif hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            errors.append(f"skills/science/{name}: изменён относительно апстрима")
+    return errors
 
 
 def check_links(root: Path) -> list[str]:
@@ -287,6 +341,8 @@ def main() -> int:
     checks = {
         "counts": check_counts(root),
         "group_table": check_group_table(root),
+        "own_skills": check_own_skills(root),
+        "vendor": check_vendor(root),
         "links": check_links(root),
         "gitkeep": check_gitkeep(root),
         "gitignore_dups": check_duplicates(root),
@@ -304,7 +360,8 @@ def main() -> int:
             for e in errors:
                 print(f"  - {e}")
         else:
-            print(f"OK: документация согласована ({len(skill_dirs(root))} навыков)")
+            own = len(list((root / "skills" / "vector").glob("*/SKILL.md")))
+            print(f"OK: документация согласована ({len(skill_dirs(root))} навыков апстрима, своих {own})")
     return 0 if not errors else 1
 
 

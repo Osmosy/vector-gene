@@ -14,9 +14,8 @@ models via `scripts/alphagenome_atlas_avi.py`.
 
 > [!IMPORTANT] **Research Use Only & Clinical Safety Rules**: The AlphaGenome
 > AVI Skill and the underlying AlphaGenome model/Atlas are **strictly research
-> tools**. API access to outputs requires an AlphaGenome API key subject to terms of
-> service prohibiting clinical use; SNV raw/PHRED scores also have a no-key public
-> download (see *No API Key* below).
+> tools**. Access to outputs requires an AlphaGenome API key subject to terms of
+> service prohibiting clinical use.
 >
 > 1.  **No Medical Advice or Clinical Diagnosis**: You **MUST NOT** provide
 >     medical advice, clinical diagnoses, disease management strategies, or
@@ -325,28 +324,6 @@ provides:
     --features`).
 
 --------------------------------------------------------------------------------
-
-## No API Key: Public Precomputed AVI SNV Archive
-
-For SNVs, AVI **raw_score + PHRED** can be obtained without an API key from the public
-download *"AlphaGenome 1 Variant Impact scores and Phred-scaled scores"* (permissive-use
-artifact, 88.5 GB Tabix, GRCh38; <https://deepmind.google.com/science/alphagenome/downloads>).
-`scripts/alphagenome_atlas_avi_public.py` queries it over HTTP Range requests: it
-downloads only the needed BGZF blocks (plus a one-time 3.2 MB `.tbi` index), never the
-full archive.
-
-```bash
-# Quote the variant: '>' is a shell redirection character.
-uv run scripts/alphagenome_atlas_avi_public.py 'chr2:26477210:G>A' --format json
-# Batch:
-uv run scripts/alphagenome_atlas_avi_public.py --input_file variants.txt --format json -o out.json
-```
-
-Output fields: `raw_score`, `phred` (= `avi_phred`), derived `avi_quantile`
-(= 10^(-PHRED/10)). First call takes ~10–15 s (metadata + index); each further SNV
-~3–6 s. Limits: **SNVs only, GRCh38, AlphaGenome 1 AVI**, no `top_modality` /
-feature importances / track attributions and no live model — for those use the
-API-key path (`scripts/alphagenome_atlas_avi.py query ... --include_features`).
 
 ## Visualizations & Atlas Deep-Linking
 

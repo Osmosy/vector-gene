@@ -73,6 +73,16 @@ Hermes Agent — слой рассуждений
 | Гуманитарные науки | 1 | PredictingThePast (Aeneas, Ithaca — древние тексты) |
 | Инфраструктура | 3 | uv, credentials, workflow_skill_creator |
 
+### Свои навыки
+
+Вендор-копия в `skills/science/` не правится: её целостность сверяется с
+`docs/upstream/science-skills.sha256`. Всё, что добавляет сам Vector Gene, лежит в
+`skills/vector/`. Своих навыков: 1.
+
+| Навык | Что делает |
+|-------|------------|
+| `alphagenome_avi_public` | балл AVI для SNV без API-ключа, из публичного Tabix-архива |
+
 ## Пайплайн
 
 Инструменты пайплайна (`fastqc`, `bwa`, `samtools`, `bcftools`) — внешние: в коллекции
@@ -130,9 +140,8 @@ ClinVar, dbSNP, PubMed, openFDA, NCBI работают без ключа, но �
 **AlphaGenome без ключа.** Для SNV AVI (`raw_score` + `PHRED`, GRCh38) есть публичный
 permissive-архив «AlphaGenome 1 Variant Impact scores and Phred-scaled scores»
 (88,5 ГБ Tabix, <https://deepmind.google.com/science/alphagenome/downloads>).
-`skills/science/alphagenome_variant_impact_score/scripts/alphagenome_atlas_avi_public.py`
-читает только нужные BGZF-блоки по HTTP Range (плюс `.tbi` 3,2 МБ):
-`uv run … 'chr2:26477210:G>A' --format json`. Без `top_modality`/feature importance —
+Навык `skills/vector/alphagenome_avi_public/` читает только нужные BGZF-блоки по HTTP
+Range (плюс `.tbi` 3,2 МБ): `uv run … 'chr19:11105588:G>A' --format json`. Без `top_modality`/feature importance —
 для них нужен API-ключ. Первый вызов ~10–15 с, далее 3–6 с/SNV.
 Проверка ключа идёт протоколом `skills/science/credentials/` — значение в контекст
 модели не попадает.

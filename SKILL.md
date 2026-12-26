@@ -46,6 +46,8 @@ skills/science/            — 40 навыков Google DeepMind (Apache-2.0), �
   pubmed / europepmc / openalex / arxiv / biorxiv
   reactome / quickgo / embl_ebi_ols / ncbi_sequence_fetch / predictingthepast
   uv / credentials / workflow_skill_creator   — служебный слой
+skills/vector/             — навыки самого Vector Gene. Своих навыков: 1
+  alphagenome_avi_public   — балл AVI для SNV без API-ключа
 docs/upstream/             — лицензии и README апстрима (Apache-2.0 + SKILL_LICENSES)
 docs/archive/              — прежняя версия этого файла (v1, 28.06.2026)
 docs/vector-gene.architecture.html  — живая диаграмма (GitHub Pages)
@@ -87,12 +89,12 @@ ClinVar, dbSNP, PubMed, openFDA, NCBI работают без ключа, но �
 Для SNV AVI **raw_score + PHRED** можно получить без ключа из публичного
 permissive-архива «AlphaGenome 1 Variant Impact scores and Phred-scaled scores»
 (88,5 ГБ Tabix, GRCh38, <https://deepmind.google.com/science/alphagenome/downloads>):
-`scripts/alphagenome_atlas_avi_public.py` в навыке `alphagenome_variant_impact_score`
-читает только нужные BGZF-блоки по HTTP Range (плюс одноразовый `.tbi` 3,2 МБ):
+навык `skills/vector/alphagenome_avi_public/` читает только нужные
+BGZF-блоки по HTTP Range (плюс одноразовый `.tbi` 3,2 МБ):
 
 ```bash
-uv run skills/science/alphagenome_variant_impact_score/scripts/alphagenome_atlas_avi_public.py \
-  'chr2:26477210:G>A' --format json
+uv run skills/vector/alphagenome_avi_public/scripts/alphagenome_atlas_avi_public.py \
+  'chr19:11105588:G>A' --format json
 ```
 
 Поля: `raw_score`, `phred` (`avi_phred`), производный `avi_quantile`. Только SNV,
