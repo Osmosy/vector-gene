@@ -209,6 +209,7 @@ def check_links(root: Path) -> list[str]:
     data_dir = root / "data"
     if data_dir.is_dir():
         targets += list(data_dir.rglob("*.md"))
+    targets += list((root / "skills" / "vector").rglob("*.md"))
     # skills/science — вендор: его ссылки не наша ответственность.
     for path in sorted(set(targets)):
         base = path.parent
@@ -256,7 +257,8 @@ def check_duplicates(root: Path) -> list[str]:
     return [f".gitignore: дубль {d}" for d in sorted(dups)]
 
 
-GENETIC_SUFFIXES = (".vcf", ".vcf.gz", ".gvcf.gz", ".bcf", ".bam", ".cram", ".fastq.gz", ".fq.gz")
+GENETIC_SUFFIXES = (".vcf", ".vcf.gz", ".gvcf.gz", ".bcf", ".bam", ".cram", ".fastq.gz", ".fq.gz",
+                    "genotypes.tsv.gz", "screening_checked.tsv")
 
 
 def check_private_data(root: Path) -> list[str]:

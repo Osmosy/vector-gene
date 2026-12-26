@@ -16,6 +16,8 @@ data/patient.example/reports/*
 *.cram
 *.fastq.gz
 *.fq.gz
+genotypes.tsv.gz
+screening_checked.tsv
 
 # Python
 __pycache__/
