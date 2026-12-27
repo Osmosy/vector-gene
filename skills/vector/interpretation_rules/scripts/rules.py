@@ -29,6 +29,7 @@ TIERS = {
     "conflicting": "Лаборатории расходятся в оценке",
     "weak": "Оценка без критериев (0 звёзд)",
     "common": "Частые маркеры",
+    "unchecked": "Частота не проверена, вывода нет",
 }
 COMMON_AF = 0.05  # порог BA1 из критериев ACMG/AMP
 
@@ -41,7 +42,7 @@ SENSITIVE = {
 RARE_AF = 1e-5
 CHIP_RARE = ("Вариант крайне редкий (частота ниже 0,001 %): у чипов такие находки чаще ложные, "
              "чем верные (Weedon, BMJ 2021;372:n214).")
-CHIP_UNKNOWN = ("Частота не найдена: посмотреть в gnomAD. Если она ниже 0,001 %, находка чипа "
+CHIP_UNKNOWN = ("Частота не проверена: посмотреть в gnomAD. Если она ниже 0,001 %, находка чипа "
                 "чаще ложная, чем верная (Weedon, BMJ 2021;372:n214).")
 
 
@@ -124,7 +125,7 @@ def zygosity(copies: int, n_alleles: int, chrom: str, sex: str) -> str:
 
 def classify(*, clnsig: str, revstat: str, conf: str = "", chrom: str, copies: int, n_alleles: int,
              moi: set, moi_basis: str = "ген", af: float | None = None, sex: str = "undetermined",
-             platform: str = "chip", other_hits: int = 0) -> dict:
+             platform: str = "chip", other_hits: int = 0, frequency_unchecked: bool = False) -> dict:
     """Раздел отчёта, пояснения и то, что нужно подтвердить.
 
     other_hits — число других патогенных гетерозигот в том же гене.
@@ -135,10 +136,17 @@ def classify(*, clnsig: str, revstat: str, conf: str = "", chrom: str, copies: i
     two_hits = copies == 2 or zyg == "гемизигота"
     why: list[str] = []
 
+    if frequency_unchecked and af is None:
+        return {"tier": "unchecked", "stars": n_stars, "zygosity": zyg,
+                "why": ["Частота не проверена: база недоступна, вывода нет."], "confirm": []}
+
     if af is not None and af >= COMMON_AF and (n_stars < 2 or not sig["pathogenic"]):
         tier = "common"
-        why.append("Есть у многих здоровых людей. Место таким маркерам в оценке частых болезней, "
-                   "а не среди патогенных находок.")
+        if af >= 0.99:
+            why.append("Есть почти у всех людей: особенность эталонной сборки, а не мутация.")
+        else:
+            why.append("Есть у многих здоровых людей. Место таким маркерам в оценке частых болезней, "
+                       "а не среди патогенных находок.")
     elif n_stars == 0:
         tier = "weak"
         why.append("Критерии оценки не приведены: сначала найти первичную публикацию.")

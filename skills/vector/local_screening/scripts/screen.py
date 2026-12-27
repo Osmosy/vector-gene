@@ -127,11 +127,12 @@ def judge(hits, moi, meta) -> None:
             clnsig=h["clnsig"], revstat=h["revstat"], conf=h["conf"], chrom=h["chrom"],
             copies=h["copies"], n_alleles=h["n_alleles"], moi=codes, moi_basis=basis, af=h["af"],
             sex=sex, platform=platform,
-            other_hits=hets[h["gene"]] - (h["copies"] == 1)))
+            other_hits=hets[h["gene"]] - (h["copies"] == 1),
+            frequency_unchecked=h.get("frequency_unchecked", False)))
 
 
 def to_markdown(meta, clin_meta, stats, hits, moi_loaded, freq_loaded) -> str:
-    tested = stats["variant"] + stats["reference"] + stats["reference_alt_differs"] + stats["other_allele"]
+    tested = sum(stats.get(k, 0) for k in ("variant", "reference", "reference_alt_differs", "other_allele"))
     total = sum(stats.values())
     out = ["# screening — сверка с ClinVar", "",
            "> Результат навыка `local_screening`. Не диагноз. Клинические следствия записываются в",
@@ -163,7 +164,7 @@ def to_markdown(meta, clin_meta, stats, hits, moi_loaded, freq_loaded) -> str:
     if not hits:
         out += ["Совпадений нет.", ""]
     out += ["## Что проверено", "", "| Состояние | Патогенных вариантов |", "|---|---|"]
-    out += [f"| {STATUS_RU[s]} | {stats[s]} |" for s in RANK if stats[s]]
+    out += [f"| {STATUS_RU[s]} | {stats.get(s, 0)} |" for s in RANK if stats.get(s, 0)]
     out += ["", "Варианты неопределённого значения и доброкачественные не выводятся. "
                 "Перед отчётом перепроверить каждую находку в живом ClinVar: выпуск мог устареть."]
     return "\n".join(out) + "\n"

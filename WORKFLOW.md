@@ -178,7 +178,10 @@ uv run skills/vector/local_screening/scripts/screen.py \
   --genotypes data/patient/genetic/genotypes.tsv.gz --out-dir data/patient/genetic
 uv run skills/vector/coverage_report/scripts/coverage.py \
   --genotypes data/patient/genetic/genotypes.tsv.gz --out-dir data/patient/genetic
+uv run skills/vector/local_screening/scripts/frequencies.py --genetic data/patient/genetic
 ```
+
+`frequencies.py` после `screen.py` дозапрашивает gnomAD для находок без `af` по координатам и аллелям и заново применяет `judge`: частый маркер уходит в «Частые маркеры», а при недоступной базе — в «Частота не проверена, вывода нет». Частые маркеры не запрашиваются.
 
 Каждую находку, кроме раздела «Частые маркеры», перепроверить в живых базах, по одной. `search`
 даёт только номера записей, значение и звёзды — `summary`; записей бывает несколько, взять ту, где

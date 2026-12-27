@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[2] / "interpretation_rules" / "scripts"))
 import rules  # noqa: E402
 
-NAMED = [t for t in rules.TIERS if t not in ("common", "weak")]
+NAMED = [t for t in rules.TIERS if t not in ("common", "weak", "unchecked")]
 # Эти пояснения правил повторяют фразу из PLAIN.
 REPEATED = ("Рецессивное наследование, вторая копия", "Рекомендации для бесспорно", "Меняет вероятность, а не")
 PLAIN = {
@@ -133,7 +133,12 @@ def consent_note(d: Data) -> str:
 def finding_md(h: dict) -> list[str]:
     moi = ", ".join(MOI.get(m, m) for m in h["moi"]) or "не найдено"
     af = "нет данных" if h["af"] is None else pct(h["af"])
-    disease = "; ".join(x.replace("_", " ") for x in h["disease"].split("|") if x not in ("not_provided", "not_specified"))
+    parts = [x.replace("_", " ") for x in h["disease"].split("|") if x not in ("not_provided", "not_specified")]
+    if len(parts) > 5:
+        disease = "; ".join(parts[:5]) + (f"; ещё {len(parts) - 5} — полный список в "
+                                           f"[записи ClinVar](https://www.ncbi.nlm.nih.gov/clinvar/variation/{h['id']}/)")
+    else:
+        disease = "; ".join(parts)
     out = [f"#### {h['gene'] or 'Ген не указан'}, {h['rsid'] or 'ClinVar ' + h['id']}", "", PLAIN[h["tier"]], "",
            f"- **За что отвечает ген:** [ПОЯСНИТЬ: {h['gene']}, со ссылкой на источник]",
            f"- **Вариант:** `{variant_name(h)}`, генотип {h['genotype']} ({h['zygosity']})",
