@@ -4,6 +4,7 @@
 не проверить определение сборки и системы координат.
 """
 
+import datetime
 import gzip
 import struct
 import sys
@@ -96,7 +97,7 @@ def clinvar_vcf() -> str:
                 f"GENEINFO={gene}:1;CLNDN=Synthetic_disease;CLNDISDB=MONDO:MONDO:0000001{extra}\n")
 
     return "".join([
-        "##fileformat=VCFv4.1\n##fileDate=2026-01-01\n##reference=GRCh38\n",
+        f"##fileformat=VCFv4.1\n##fileDate={datetime.date.today().isoformat()}\n##reference=GRCh38\n",
         "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n",
         rec(20, s + 100, "1", "G", "A", "Pathogenic", "SYNAR", extra=";AF_EXAC=0.0005"),
         rec(20, s + 200, "2", "C", "T", "Likely_pathogenic", "SYNAD"),

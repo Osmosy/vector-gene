@@ -555,7 +555,7 @@ def main() -> int:
     left = write_review(review, results)
     (where / "lab_check.json").write_text(json.dumps(
         {"report": Path(a.report).name, "report_sha256": hashlib.sha256(Path(a.report).read_bytes()).hexdigest(),
-         "genotypes": data.screening["sample"].get("source"), "items": results, "headings": heads, "inside": own,
+         "genotypes": data.screening["sample"].get("source"), "clinvar": data.screening.get("clinvar", {}).get("fileDate"), "items": results, "headings": heads, "inside": own,
          "extra": extra, "unresolved": left, "consent_sensitive": data.consent}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (where / "lab_check.md").write_text(to_markdown(Path(a.report).name, results, heads, extra, data, own), encoding="utf-8")
     for status, title in STATUS.items():

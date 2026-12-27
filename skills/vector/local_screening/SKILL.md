@@ -15,6 +15,7 @@ description: >
 
 ```bash
 uv run skills/vector/local_screening/scripts/fetch_refs.py           # chain, clinvar, gencc, pharmcat
+uv run skills/vector/local_screening/scripts/fetch_refs.py --check   # есть ли выпуски новее, без скачивания
 uv run skills/vector/local_screening/scripts/fetch_refs.py --list    # источники и размеры
 
 uv run skills/vector/local_screening/scripts/screen.py \
@@ -27,7 +28,9 @@ uv run skills/vector/local_screening/scripts/frequencies.py --genetic data/patie
 Недоступная база не останавливает работу: находка получает раздел «Частота не проверена, вывода нет».
 
 Справочники лежат в `~/.cache/vector-gene` (другой каталог — `VECTOR_GENE_CACHE`).
-ClinVar и GenCC обновляются, если копии больше 30 дней. Частоты gnomAD (около 3 ГБ)
+При каждом запуске `fetch_refs.py` сверяет ClinVar и каталог GWAS с сервером и скачивает новый выпуск, если он
+вышел; GenCC обновляет раз в 7 дней. Сервер не ответил — остаётся прежняя копия и предупреждение. Старше ли выпуск
+45 дней, отчёт проверяет по дате внутри файла. Частоты gnomAD (около 3 ГБ)
 качаются только явной командой `fetch_refs.py gnomad-af`; спросить пользователя. Без них
 берутся частоты ExAC, ESP и 1000 Genomes из ClinVar.
 

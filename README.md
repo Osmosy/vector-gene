@@ -125,6 +125,15 @@ FASTQ → fastqc → bwa mem (hg38, -R read group) → samtools collate → fixm
 - `UniProt → InterPro → AlphaFold → Foldseek → STRING → PyMOL` — незнакомый белок
 - `Open Targets → ChEMBL → ClinicalTrials → openFDA → PubMed` — терапевтическая мишень
 
+## Источники
+
+Данные берутся только самые свежие. Где искать, как часто обновляется каждый источник и чему верить, —
+в [docs/SOURCES.md](docs/SOURCES.md). Проверить справочники на диске, ничего не скачивая:
+
+```bash
+uv run skills/vector/local_screening/scripts/fetch_refs.py --check
+```
+
 ## Правило интерпретации
 
 Высокий квантиль без проверки магнитуды — ловушка. Квантиль 0.99 при сыром балле 0.01
