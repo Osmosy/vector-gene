@@ -118,6 +118,10 @@ def check_diplotypes(line: str, pgx: dict) -> list[str]:
     return out
 
 
+def check_frequency(line: str) -> list[str]:
+    return ["невыполненная строка «Частота не найдена»"] if re.search(r"Частота не найдена", line) else []
+
+
 def check_promises(line: str) -> list[str]:
     # В кавычках фразу обычно приводят, чтобы её опровергнуть.
     line = re.sub(r"«[^»]*»|“[^”]*”|\"[^\"]*\"", " ", line)
@@ -180,7 +184,8 @@ def main() -> int:
     for name, lines in texts.items():
         found = [(n, why) for n, line in lines for why in
                  (*check_genotypes(line, genos), *check_diplotypes(line, pgx), *check_promises(line),
-                  *(["осталась метка [ПОЯСНИТЬ]"] if "[ПОЯСНИТЬ" in line else []))]
+                  *(["осталась метка [ПОЯСНИТЬ]"] if "[ПОЯСНИТЬ" in line else []),
+                  *check_frequency(line))]
         found = sorted(set(found + check_blood(lines, genos)))
         total += len(found)
         checked = len({x for _, line in lines for x in RSID.findall(line)})

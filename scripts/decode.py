@@ -103,6 +103,10 @@ def main() -> int:
     screen = scripts / "local_screening" / "scripts" / "screen.py"
     if run(screen, ["--genotypes", genetic / "genotypes.tsv.gz", "--out-dir", genetic], env):
         return 1
+    frequencies = scripts / "local_screening" / "scripts" / "frequencies.py"
+    if run(frequencies, ["--genetic", genetic], env):
+        print("предупреждение: частоты gnomAD не дозапрошены; отчёт собран по имеющимся данным",
+              file=sys.stderr)
 
     coverage = scripts / "coverage_report" / "scripts" / "coverage.py"
     if run(coverage, ["--genotypes", genetic / "genotypes.tsv.gz", "--out-dir", genetic], env):
