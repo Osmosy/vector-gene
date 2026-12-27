@@ -126,6 +126,74 @@ class Decode(unittest.TestCase):
         self.assertIn("другой файл", r.stderr)
         self.assertFalse((self.patient / "reports/REPORT.md").exists())
 
+    def decode(self, *extra):
+        r = run(decode_args(self.input, self.patient, self.cache, *extra), env=self.env, cwd=ROOT)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        return r, (self.patient / "reports/REPORT.md").read_text(encoding="utf-8")
+
+    def test_no_statement_is_said_and_not_asked(self):
+        r, report = self.decode()
+        self.assertIn("## Сверка с личным кабинетом\n\nВыписки из личного кабинета лаборатории нет", report)
+        self.assertIn("выписки нет", r.stdout)
+        self.assertNotIn("?", r.stdout + r.stderr)
+
+    def test_statement_is_always_compared(self):
+        lab = self.dir / "кабинет.txt"
+        lab.write_text("Питание. 1 высокий риск\nВымышленная хворь. Риск 2%\n", encoding="utf-8")
+        r, report = self.decode("--lab", str(lab))
+        self.assertTrue((self.patient / "reports/lab.txt").is_file())
+        self.assertIn("Пунктов 1:", report)
+        self.assertIn("противоречит сам себе", report)
+        self.assertIn("разобрать вручную 1", r.stdout)
+        self.assertIn("Сверка с личным кабинетом", (self.patient / "reports/doctor.html").read_text(encoding="utf-8"))
+        # Без --lab файл из каталога берётся сам, а чужую выписку поверх не кладут.
+        self.decode("--force")
+        lab.write_text("Другой отчёт", encoding="utf-8")
+        r = run(decode_args(self.input, self.patient, self.cache, "--force", "--lab", str(lab)), env=self.env, cwd=ROOT)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("другая выписка", r.stderr)
+
+    def test_unreadable_statement_is_visible_in_the_report(self):
+        (self.patient / "reports").mkdir(parents=True)
+        (self.patient / "genetic").mkdir()
+        (self.patient / "reports/lab.jpg").write_bytes(b"scan")
+        r, report = self.decode()
+        self.assertIn("**Сверка не сделана:**", report)
+        self.assertIn("не сделана", r.stderr)
+
+    def test_hidden_genes_do_not_leak_through_the_comparison(self):
+        lab = self.dir / "lab.txt"
+        lab.write_text("Наследственный рак молочной железы. Высокий риск\n", encoding="utf-8")
+        self.decode("--lab", str(lab), "--consent-sensitive")
+        reports = self.patient / "reports"
+        r = run([sys.executable, str(ROOT / "skills/vector/genome_report/scripts/report.py"), "--genetic",
+                 str(self.patient / "genetic"), "--out-dir", str(reports), "--force"], env=self.env, cwd=ROOT)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("с согласием на скрытые гены", (reports / "REPORT.md").read_text(encoding="utf-8"))
+
+    def test_update_lab_keeps_explanations(self):
+        self.decode()
+        reports = self.patient / "reports"
+        target = reports / "REPORT.md"
+        target.write_text(target.read_text(encoding="utf-8") + "\nпояснение агента\n", encoding="utf-8")
+        scripts = ROOT / "skills/vector"
+        (reports / "lab.txt").write_text("Вымышленная хворь\n", encoding="utf-8")
+        check = [sys.executable, str(scripts / "genome_report/scripts/check_report.py"), str(target), "--genotypes",
+                 str(self.patient / "genetic/genotypes.tsv.gz")]
+        common = ["--genetic", str(self.patient / "genetic"), "--out-dir", str(reports)]
+        for cmd in (["lab_report_check/scripts/lab_check.py", str(reports / "lab.txt"), *common],
+                    ["genome_report/scripts/report.py", *common, "--update-lab"]):
+            r = run([sys.executable, str(scripts / cmd[0]), *cmd[1:]], env=self.env, cwd=ROOT)
+            self.assertEqual(r.returncode, 0, r.stderr)
+        text = target.read_text(encoding="utf-8")
+        self.assertIn("пояснение агента", text)
+        self.assertEqual(text.count("## Сверка с личным кабинетом"), 1)
+        self.assertIn("«Вымышленная хворь» (п. 1)", text)
+        self.assertIn("неразобранные пункты", run(check, env=self.env, cwd=ROOT).stdout)
+        # Старый отчёт, где раздела ещё не было.
+        target.write_text("# Отчёт\n\nТекст без раздела.\n", encoding="utf-8")
+        self.assertIn("рядом лежит lab.txt", run(check, env=self.env, cwd=ROOT).stdout)
+
     def test_low_call_rate_warning_is_first(self):
         self.patient.mkdir()
         (self.patient / "genetic").mkdir()

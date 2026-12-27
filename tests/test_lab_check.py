@@ -203,6 +203,106 @@ class Report(unittest.TestCase):
         bad += [w for line in self.md.splitlines() for w in check_report.check_promises(line)]
         self.assertEqual(bad, [])
 
+    def test_items_are_numbered_like_in_the_report(self):
+        self.run_on(["Питание", "Дефицит витамина C", "Лекарства", "Клопидогрел. Высокий риск"])
+        self.assertEqual([i["n"] for i in self.json["items"]], [1, 2])
+        self.assertIn("Клопидогрел. Высокий риск (п. 2)", self.md)
+
+    def test_drug_offered_instead_is_a_contradiction(self):
+        self.assertEqual(self.one("Тикагрелор. Высокий риск"), "differs")
+        self.assertIn("не противопоказание", self.md)
+        self.assertEqual(self.one("Тикагрелор: низкий риск"), "no_method")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder(Path(tmp))
+            path = Path(tmp) / "pgx.json"
+            usual = json.loads(path.read_text(encoding="utf-8"))
+            usual["genes"][0] = pgx_gene("CYP2C19", ["Normal Metabolizer"])
+            path.write_text(json.dumps(usual), encoding="utf-8")
+            line = "Тикагрелор. Высокий риск"
+            self.assertEqual(self.run_on([line], where=Path(tmp))[line], "no_method")
+
+    def test_report_against_itself(self):
+        self.run_on(["Болезни. 3 высоких риска", "Вымышленная хворь. Риск 2%", "Фибрилляция предсердий. Риск 40%",
+                     "Фенилкетонурия — носитель", "Фенилкетонурия — не обнаружено"])
+        text = " ".join(self.json["inside"])
+        self.assertIn("указано 2%", text)
+        self.assertNotIn("40%", text)
+        self.assertIn("обещано 3, перечислено 4", text)
+        self.assertIn("сказано по-разному", text)
+        self.assertIn("## Отчёт противоречит сам себе", self.md)
+
+    def test_number_of_items_is_not_guessed_from_two_numbers(self):
+        self.run_on(["Способности и характер. 2 способности и 3 черты характера", "Рисование"])
+        self.assertEqual(self.json["inside"], [])
+
+
+class Review(unittest.TestCase):
+    """Пункты, которые скрипт не узнал, разбирает агент; итог возвращается в результат."""
+    LINES = ("Лекарства", "Вымышленин. Высокий риск", "Неизвестин. Высокий риск")
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self.tmp.name)
+        folder(self.d)
+        self.out = self.d / "out"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def check(self, *flags, lines=LINES):
+        (self.d / "lab.txt").write_text("\n".join(lines), encoding="utf-8")
+        return subprocess.run([sys.executable, str(SCRIPT), str(self.d / "lab.txt"), "--genetic", str(self.d),
+                               "--out-dir", str(self.out), *flags], capture_output=True, text=True)
+
+    def review(self, *rows):
+        (self.out / "lab_review.tsv").write_text(
+            "n\tclaim\tverdict\twhy\tsource\n" + "".join("\t".join(r) + "\n" for r in rows), encoding="utf-8")
+
+    def result(self):
+        return json.loads((self.out / "lab_check.json").read_text(encoding="utf-8"))
+
+    def test_template_lists_only_unrecognised_items(self):
+        self.assertIn("Разобрать вручную: 2", self.check().stdout)
+        table = (self.out / "lab_review.tsv").read_text(encoding="utf-8")
+        self.assertIn("1\tВымышленин. Высокий риск\t\t\t", table)
+        self.assertEqual(self.result()["unresolved"], 2)
+        # Пустую заготовку можно пересоздать под новый отчёт.
+        self.assertEqual(self.check(lines=("Лекарства", "Другин")).returncode, 0)
+        self.assertIn("1\tДругин", (self.out / "lab_review.tsv").read_text(encoding="utf-8"))
+
+    def test_verdicts_are_merged_and_not_overwritten(self):
+        self.check()
+        self.review(("1", self.LINES[1], "Противоречие", "рекомендации советуют обратное", "https://example.org/a"))
+        self.assertIn("Разобрать вручную: 1", self.check().stdout)
+        first = self.result()["items"][0]
+        self.assertEqual((first["status"], first["auto"], first["manual"]), ("differs", "unknown", True))
+        self.assertIn("example.org", (self.out / "lab_review.tsv").read_text(encoding="utf-8"))
+        self.assertIn("Разобрано вручную", (self.out / "lab_check.md").read_text(encoding="utf-8"))
+
+    def test_bad_rows_stop_the_run(self):
+        self.check()
+        good = "https://example.org/a"
+        for row in (("1", "Совсем другой пункт", "совпало", "потому", good), ("9", self.LINES[1], "совпало", "потому", good),
+                    ("1", self.LINES[1], "наверное", "потому", good), ("1", self.LINES[1], "совпало", "", good),
+                    ("1", self.LINES[1], "совпало", "по памяти", "")):
+            with self.subTest(row=row):
+                self.review(row)
+                r = self.check()
+                self.assertEqual((r.returncode, r.stderr.startswith("ошибка:")), (1, True), r.stderr)
+        self.review(("1", self.LINES[1], "противоречие", "спорит с соседним пунктом", "п. 2"))
+        self.assertEqual(self.check().returncode, 0)
+        self.review(("1", self.LINES[1], "проверить нечем", "рекомендаций не найдено", ""))
+        self.assertEqual(self.check().returncode, 0)
+
+    def test_review_does_not_open_hidden_genes(self):
+        lines = ("BRCA1: норма",)
+        self.check(lines=lines)
+        self.out.mkdir(exist_ok=True)
+        self.review(("1", lines[0], "противоречие", "найден rs1000003", "https://example.org/a"))
+        self.assertIn("Без согласия не показаны пункты: 1", self.check(lines=lines).stdout)
+        self.assertEqual(self.result()["items"][0]["status"], "consent")
+        self.assertNotIn("rs1000003", json.dumps(self.result()) + (self.out / "lab_check.md").read_text(encoding="utf-8"))
+
 
 class References(unittest.TestCase):
     def test_patterns_compile_and_find_their_own_names(self):
@@ -229,6 +329,13 @@ class References(unittest.TestCase):
         for m in lab.rows("markers.tsv"):
             self.assertLessEqual(set(m["genotype"].split("/")), {m["ref"], m["alt"]})
             self.assertRegex(m["source"], r"^https://\S+$")
+
+    def test_replacement_drugs_have_guideline_links(self):
+        import report
+        for r in lab.rows("drug_notes.tsv"):
+            self.assertTrue(re.search(r["pattern"], lab.norm(r["name"])))
+            self.assertIn(r["instead_of"], report.DRUGS)
+            self.assertRegex(r["source"], r"^https://\S+$")
 
     def test_sensitive_diseases_are_covered(self):
         listed = {g for r in lab.rows("diseases_ru.tsv") for g in r["genes"].split(",")}

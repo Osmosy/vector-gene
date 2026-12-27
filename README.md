@@ -89,7 +89,7 @@ Hermes Agent — слой рассуждений
 | `coverage_report` | что файл проверил: 84 гена ACMG SF v3.3 и варианты, частые в России, — «эталон», «не прочитано», «нет на чипе» |
 | `common_disease_risk` | маркеры каталога GWAS, полигенные оценки PGS Catalog, локальная импутация чипа |
 | `genome_report` | `REPORT.md` для человека, `doctor.html` для врача, сверка готового текста с файлом |
-| `lab_report_check` | сверка отчёта лаборатории или личного кабинета с файлом: что подтверждается, а что нет |
+| `lab_report_check` | сверка отчёта лаборатории или личного кабинета с файлом: что совпало, что противоречит файлу, рекомендациям или самому отчёту |
 | `alphagenome_avi_public` | балл AVI для SNV без API-ключа, из публичного Tabix-архива |
 
 ## Пайплайн
@@ -112,7 +112,7 @@ FASTQ → fastqc → bwa mem (hg38, -R read group) → samtools collate → fixm
                                     → coverage_report     → что проверено, а что нет
                                     → pharmacogenomics    → показать врачу
                                     → common_disease_risk → по желанию
-                                    → lab_report_check    → если есть отчёт лаборатории
+                                    → lab_report_check    → обязательно, если есть выписка из кабинета
                                     → genome_report       → отчёт и страница для врача
 ```
 

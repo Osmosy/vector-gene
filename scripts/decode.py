@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Один запуск разбора генома: приём, сверка, покрытие, PGx, GWAS, отчёт.
+"""Один запуск разбора генома: приём, сверка, покрытие, PGx, GWAS, личный кабинет, отчёт.
 
-    python3 scripts/decode.py ПУТЬ_К_ФАЙЛУ [--variant 1|2] [--consent-sensitive] [--force]
+    python3 scripts/decode.py ПУТЬ_К_ФАЙЛУ [--lab ВЫПИСКА] [--variant 1|2] [--consent-sensitive] [--force]
 
 Скрипт ничего не спрашивает и не читает stdin. Ошибки intake/screen/report останавливают
 работу; ошибки coverage/pgx/gwas становятся предупреждением, отчёт собирается без них.
+Выписка из личного кабинета (--lab или data/patient/reports/lab.*) сверяется с файлом всегда.
 Только стандартная библиотека.
 """
 
@@ -19,6 +20,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+READABLE = (".docx", ".pdf", ".html", ".htm", ".txt", ".md", ".csv", ".tsv")
 sys.path.insert(0, str(ROOT / "scripts"))
 import new_patient  # noqa: E402
 
@@ -41,9 +43,20 @@ def run(script: Path, args: list[str], env: dict[str, str], timeout: int = 1800)
     return proc.returncode
 
 
+def lab_status(reports: Path) -> str:
+    done = reports / "lab_check.json"
+    if not done.is_file():
+        return "Личный кабинет: " + ("сверка не сделана" if any(reports.glob("lab.*")) else "выписки нет, сверка не делалась")
+    lab = json.loads(done.read_text(encoding="utf-8"))
+    differs = sum(i["status"] == "differs" for i in lab["items"])
+    return (f"Личный кабинет: пунктов {len(lab['items'])}, противоречий с файлом {differs}, внутри отчёта {len(lab['inside'])}, "
+            f"разобрать вручную {lab['unresolved']}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Разбор генома одной командой")
     ap.add_argument("input", type=Path, help="VCF, таблица 23andMe/Genotek/AncestryDNA")
+    ap.add_argument("--lab", type=Path, help="выписка из личного кабинета лаборатории: .docx, .pdf, .html, .txt")
     ap.add_argument("--variant", choices=("1", "2"), default="1",
                     help="1 — просто расшифровка, 2 — с вопросами")
     ap.add_argument("--consent-sensitive", action="store_true")
@@ -53,6 +66,10 @@ def main() -> int:
     source = a.input.expanduser().resolve()
     if not source.is_file():
         print(f"ошибка: файл не найден: {source}", file=sys.stderr)
+        return 2
+    lab = a.lab.expanduser().resolve() if a.lab else None
+    if lab and not lab.is_file():
+        print(f"ошибка: выписка не найдена: {lab}", file=sys.stderr)
         return 2
     patient = patient_dir()
     genetic, drugs, reports = patient / "genetic", patient / "drugs", patient / "reports"
@@ -72,6 +89,12 @@ def main() -> int:
                   file=sys.stderr)
             return 1
 
+    other = [p for p in sorted(reports.glob("lab.*")) if lab and p.read_bytes() != lab.read_bytes()]
+    if other:
+        print(f"ошибка: в {reports} уже лежит другая выписка ({other[0].name}); переименуйте её и повторите",
+              file=sys.stderr)
+        return 1
+
     if not patient.exists():
         new_patient.create(ROOT / "data" / "patient.example", patient, a.variant)
     for d in (genetic / "raw", drugs, reports):
@@ -79,6 +102,8 @@ def main() -> int:
     raw = genetic / "raw" / source.name
     if not (raw.exists() and raw.samefile(source)):
         shutil.copy2(source, raw)
+    if lab and not any(p.samefile(lab) for p in reports.glob("lab.*")):
+        shutil.copy2(lab, reports / f"lab{lab.suffix.lower()}")
 
     env = os.environ.copy()
     env.setdefault("VECTOR_GENE_CACHE", str(cache_dir()))
@@ -120,6 +145,15 @@ def main() -> int:
     if run(gwas, ["--genotypes", genetic / "genotypes.tsv.gz", "--out-dir", genetic], env):
         print("предупреждение: частые болезни не построены", file=sys.stderr)
 
+    statements = sorted(reports.glob("lab.*"))
+    statements.sort(key=lambda p: p.suffix.lower() not in READABLE)      # рядом со сканом может лежать его текст
+    if statements:
+        (reports / "lab_check.json").unlink(missing_ok=True)               # старый результат не выдавать за новый
+        lab_check = scripts / "lab_report_check" / "scripts" / "lab_check.py"
+        largs = [statements[0], "--genetic", genetic, "--drugs", drugs, "--out-dir", reports]
+        if run(lab_check, largs + (["--consent-sensitive"] if a.consent_sensitive else []), env):
+            print("предупреждение: сверка с личным кабинетом не сделана, отчёт об этом говорит", file=sys.stderr)
+
     report_py = scripts / "genome_report" / "scripts" / "report.py"
     rargs = ["--genetic", genetic, "--drugs", drugs, "--out-dir", reports]
     if a.consent_sensitive:
@@ -131,6 +165,7 @@ def main() -> int:
 
     left = report.read_text(encoding="utf-8").count("[ПОЯСНИТЬ") if report.is_file() else -1
     print(f"Осталось пояснений: {left}")
+    print(lab_status(reports))
     print("Проверка отчёта:")
     print(f"uv run skills/vector/genome_report/scripts/check_report.py {report} "
           f"--genotypes {genetic / 'genotypes.tsv.gz'} --pgx {drugs / 'pgx.json'}")

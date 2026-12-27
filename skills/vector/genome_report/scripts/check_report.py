@@ -8,8 +8,9 @@
       --pgx data/patient/drugs/pgx.json
 
 Находит генотипы, которых нет в файле, «не найдено» про непрочитанные позиции, диплотипы, которых
-нельзя было назвать, и слова, обещающие больше, чем файл проверил. Смысл текста скрипт не понимает:
-чистый результат не заменяет чтения.
+нельзя было назвать, и слова, обещающие больше, чем файл проверил. Замечает, что выписка из личного
+кабинета лежит рядом, а сверки с ней в отчёте нет. Смысл текста скрипт не понимает: чистый результат
+не заменяет чтения.
 """
 
 from __future__ import annotations
@@ -122,6 +123,19 @@ def check_frequency(line: str) -> list[str]:
     return ["невыполненная строка «Частота не найдена»"] if re.search(r"Частота не найдена", line) else []
 
 
+def check_lab(line: str) -> list[str]:
+    out = ["сверка с личным кабинетом не сделана"] if "Сверка не сделана:" in line else []
+    return out + (["в сверке с личным кабинетом остались неразобранные пункты"] if "Не разобрано вручную:" in line else [])
+
+
+def missing_lab(path: Path, lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    """REPORT.md без раздела сверки, хотя выписка из личного кабинета лежит рядом."""
+    if path.name != "REPORT.md" or any("Сверка с личным кабинетом" in line for _, line in lines):
+        return []
+    found = [p.name for p in sorted(path.parent.glob("lab.*"))]
+    return [(1, f"рядом лежит {found[0]}, а раздела «Сверка с личным кабинетом» в отчёте нет")] if found else []
+
+
 def check_promises(line: str) -> list[str]:
     # В кавычках фразу обычно приводят, чтобы её опровергнуть.
     line = re.sub(r"«[^»]*»|“[^”]*”|\"[^\"]*\"", " ", line)
@@ -185,8 +199,8 @@ def main() -> int:
         found = [(n, why) for n, line in lines for why in
                  (*check_genotypes(line, genos), *check_diplotypes(line, pgx), *check_promises(line),
                   *(["осталась метка [ПОЯСНИТЬ]"] if "[ПОЯСНИТЬ" in line else []),
-                  *check_frequency(line))]
-        found = sorted(set(found + check_blood(lines, genos)))
+                  *check_frequency(line), *check_lab(line))]
+        found = sorted(set(found + check_blood(lines, genos) + missing_lab(Path(name), lines)))
         total += len(found)
         checked = len({x for _, line in lines for x in RSID.findall(line)})
         print(f"{name}: упомянуто rsID {checked}, замечаний {len(found)}")

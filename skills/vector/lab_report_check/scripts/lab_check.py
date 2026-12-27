@@ -7,14 +7,16 @@
   uv run lab_check.py отчёт.docx --genetic data/patient/genetic --drugs data/patient/drugs \\
     --out-dir data/patient/reports
 
-По каждому пункту отчёта: подтверждается, оценка другая, файл этого не показывает, проверить нечем.
-Пункт, который скрипт не узнал, остаётся в списке «Не распознано» и не считается безопасным.
+По каждому пункту отчёта: подтверждается, противоречит, файл этого не показывает, проверить нечем.
+Отдельно — где отчёт противоречит сам себе. Пункт, который скрипт не узнал, не считается безопасным:
+его разбирает агент и записывает итог в lab_review.tsv. Повторный запуск вносит эти итоги в результат.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import re
 import shutil
@@ -35,13 +37,21 @@ import vgkit as vg  # noqa: E402
 
 REFS = HERE.parents[1] / "references"
 STATUS = {
+    "differs": "Противоречит файлу или рекомендациям",
     "confirmed": "Подтверждается",
-    "differs": "Оценка другая",
+    "weak": "Слабая подсказка",
+    "not_supported": "Не подтверждается",
     "unseen": "Файл этого не показывает",
     "no_method": "Проверить по файлу нечем",
     "consent": "Не сверяется без согласия",
     "unknown": "Не распознано, проверить вручную",
 }
+# Итоги, которые агент пишет в lab_review.tsv.
+VERDICTS = {"противоречие": "differs", "совпало": "confirmed", "слабая подсказка": "weak",
+            "не подтверждается": "not_supported", "проверить нечем": "no_method"}
+REVIEW = "lab_review.tsv"
+REVIEW_HEAD = ("n", "claim", "verdict", "why", "source")
+SMALL_PERCENT = 5        # «высокий риск 3 %» — повод показать, что отчёт спорит сам с собой
 READ = ("variant", "reference", "reference_alt_differs", "other_allele")
 STRONG = ("matches", "check", "carrier")
 TIER = {
@@ -108,6 +118,7 @@ def read_lines(path: Path) -> list[str]:
         return done.stdout.splitlines()
     if kind in (".txt", ".md", ".csv", ".tsv", ".html", ".htm"):
         raw = path.read_text(encoding="utf-8-sig", errors="replace")
+        raw = re.sub(r"\[([^\]\n]+)\]\{[^}\n]*\}", r"\1", raw)      # разметка pandoc: [Питание]{.underline}
         return [line for _, line in check.to_lines(raw, kind in (".html", ".htm"))]
     raise vg.InputError(f"{path}: формат {kind or 'без расширения'} не читается; подойдут .docx, .pdf, .html, .txt")
 
@@ -138,7 +149,7 @@ def split_items(lines: list[str]) -> tuple[list[dict], list[str]]:
             section = found
             heads.append(line)
         else:
-            items.append({"text": line, "section": section})
+            items.append({"n": len(items) + 1, "text": line, "section": section, "head": len(heads) - 1})
     return items, heads
 
 
@@ -171,6 +182,7 @@ class Checker:
         self.markers = markers
         self.diseases = rows("diseases_ru.tsv")
         self.topics = rows("no_method.tsv")
+        self.notes = rows("drug_notes.tsv")
         self.traits = rows("traits_ru.tsv")
         self.trait_names = {r["trait_id"]: r["name"] for r in rows("traits.tsv", SKILLS / "common_disease_risk/references")}
         self.known: dict[str, list[int]] = {}
@@ -188,7 +200,7 @@ class Checker:
     def item(self, text: str, section: str) -> dict:
         low = norm(text)
         good = bool(GOOD.search(low))
-        for step in (self.by_rsid, self.by_drug, self.by_gene, self.by_marker, self.by_trait, self.by_topic):
+        for step in (self.by_rsid, self.by_drug, self.by_drug_note, self.by_gene, self.by_marker, self.by_trait, self.by_topic):
             result = step(text, low, section, good)
             if result:
                 break
@@ -252,6 +264,20 @@ class Checker:
         else:
             status = "confirmed" if good else "differs"
         return out(status, ". ".join(lines) + ". Показать врачу до назначения, самостоятельно ничего не менять")
+
+    def by_drug_note(self, text, low, section, good):
+        """Лаборатория пугает препаратом, который при этом генотипе как раз предлагают взамен."""
+        r = next((r for r in self.notes if re.search(r["pattern"], low)), None)
+        g = self.pgx.get(r["gene"]) if r else None
+        if g is None:
+            return None
+        if not self.d.visible(r["gene"]):
+            return self.no_consent()
+        if not good and any(x["drug"] == r["instead_of"] for x in g["drugs"]):
+            return out("differs", f"{r['gene']}: {report.phenotype(g)}; {r['note']}. Отметка лаборатории — не противопоказание. "
+                                  "Показать врачу обе записи, самостоятельно ничего не менять", r["source"])
+        return out("no_method", f"Рекомендаций менять {r['name']} по генотипу в навыке нет. О безопасности препарата это не говорит. "
+                                "Надёжнее: решение врача", r["source"])
 
     def drug_gene(self, gene: str, drugs: list[str]) -> tuple[str, str]:
         """Что известно о гене, от которого зависит препарат."""
@@ -364,9 +390,84 @@ def out(status: str, why: str, source: str = "") -> dict:
     return {"status": status, "why": why, "source": source}
 
 
+# ---------- противоречия внутри отчёта ----------
+
+def inside(items: list[dict], heads: list[str]) -> list[str]:
+    """Где отчёт спорит сам с собой. Генотипы для этого не нужны."""
+    out_, high = [], re.compile(r"высок\w*\s+риск")
+    name = lambda i: "«" + re.sub("[«»]", "", i["text"]).rstrip(". ") + f"» (п. {i['n']})"  # noqa: E731
+    for i in items:
+        head = heads[i["head"]] if i["head"] >= 0 else ""
+        if not (high.search(norm(head)) or high.search(norm(i["text"]))):
+            continue
+        small = [p[0] for p in PERCENT.finditer(i["text"]) if float(re.sub(r"[\s%]", "", p[0]).replace(",", ".")) <= SMALL_PERCENT]
+        if small and i["status"] != "consent":
+            out_.append(f"Назван высоким риском, а указано {small[0]}: {name(i)}")
+    for k, head in enumerate(heads):
+        said, real = re.findall(r"\d+", head), sum(i["head"] == k for i in items)
+        if len(said) == 1 and real and int(said[0]) != real:
+            out_.append(f"В заголовке «{head.rstrip('. ')}» обещано {said[0]}, перечислено {real}")
+    same: dict[tuple, list[dict]] = {}
+    for i in items:
+        if i["status"] in ("confirmed", "differs") and "manual" not in i:
+            same.setdefault((i["why"], i["source"]), []).append(i)
+    for group in same.values():
+        if len({i["status"] for i in group}) > 1:
+            out_.append("Об одном и том же сказано по-разному: " + "; ".join(map(name, group)))
+    return out_
+
+
+# ---------- ручной разбор ----------
+
+def apply_review(path: Path, items: list[dict]) -> list[str]:
+    """Вносит итоги агента. Строка с ошибкой останавливает работу: иначе вывод уйдёт не к тому пункту."""
+    if not path.is_file():
+        return []
+    with open(path, encoding="utf-8") as fh:
+        table = csv.DictReader((x for x in fh if x[:1] != "#"), delimiter="\t", quoting=csv.QUOTE_NONE)
+        lines = list(table)
+        if tuple(table.fieldnames or ()) != REVIEW_HEAD:
+            raise vg.InputError(f"{path}: нужны столбцы {', '.join(REVIEW_HEAD)} через табуляцию")
+    by_n = {str(i["n"]): i for i in items}
+    skipped = []
+    for r in lines:
+        n, verdict, why, source = ((r[k] or "").strip() for k in ("n", "verdict", "why", "source"))
+        if not verdict:
+            continue
+        i = by_n.get(n)
+        if i is None or norm(r["claim"] or "") != norm(i["text"]):
+            raise vg.InputError(f"{path}: пункт {n or 'без номера'} не совпадает с отчётом: номер или текст другие. "
+                                "Исправить строку; если пришёл новый отчёт, переименовать старый файл разбора")
+        if norm(verdict) not in VERDICTS:
+            raise vg.InputError(f"{path}: пункт {n}: итог «{verdict}», а нужен один из: {', '.join(VERDICTS)}")
+        status = VERDICTS[norm(verdict)]
+        if not why or status != "no_method" and not re.match(r"https?://\S+$|п\. \d+$", source):
+            raise vg.InputError(f"{path}: пункт {n}: нужны объяснение и источник (ссылка или «п. 7», если спорят два пункта отчёта)")
+        if i["status"] == "consent":
+            skipped.append(n)
+            continue
+        i.update(auto=i["status"], status=status, why=why.rstrip(". "), source=source, manual=True)
+    return skipped
+
+
+def write_review(path: Path, items: list[dict]) -> int:
+    """Заготовка для пунктов, которые скрипт не узнал. Файл, где уже есть итоги, не трогает."""
+    todo = [i for i in items if i["status"] == "unknown"]
+    started = path.is_file() and any(len(c := x.split("\t")) > 2 and c[2].strip() for x in
+                                     path.read_text(encoding="utf-8").splitlines() if x[:1] != "#" and x[:2] != "n\t")
+    if todo and not started:
+        note = ("# Разобрать каждый пункт. verdict: " + ", ".join(VERDICTS) + ".\n"
+                "# why — что видно в файле и чем это обосновано; source — ссылка или «п. 7», если спорят два пункта отчёта.\n"
+                "# Можно добавить строку для любого другого пункта: номер и текст взять из lab_check.json.\n")
+        clean = [i["text"].replace("\t", " ") for i in todo]
+        path.write_text(note + "\t".join(REVIEW_HEAD) + "\n"
+                        + "".join(f"{i['n']}\t{c}\t\t\t\n" for i, c in zip(todo, clean)), encoding="utf-8")
+    return len(todo)
+
+
 # ---------- вывод ----------
 
-def to_markdown(name: str, items: list[dict], heads: list[str], extra: dict, d: report.Data) -> str:
+def to_markdown(name: str, items: list[dict], heads: list[str], extra: dict, d: report.Data, own: list[str]) -> str:
     count = {s: sum(i["status"] == s for i in items) for s in STATUS}
     text = ["# Сверка с отчётом лаборатории", "",
             "> Результат навыка `lab_report_check`. Не диагноз и не назначение.", "",
@@ -378,13 +479,19 @@ def to_markdown(name: str, items: list[dict], heads: list[str], extra: dict, d: 
         groups: dict[tuple, list[str]] = {}
         for i in items:
             if i["status"] == status:
-                groups.setdefault((i["why"], i["source"]), []).append(i["text"].rstrip(". "))
+                why = i["why"] + (". Разобрано вручную" if "manual" in i else "")
+                groups.setdefault((why, i["source"]), []).append(f"{i['text'].rstrip('. ')} (п. {i['n']})")
         if not groups:
             continue
         text += [f"## {title}", ""]
         for (why, source), claims in groups.items():
-            text.append(f"- **{'; '.join(claims)}.** {why}." + (f" [Источник]({source})" if source else ""))
+            link = f" [Источник]({source})" if source.startswith("http") else f" См. {source}." if source else ""
+            text.append(f"- **{'; '.join(claims)}.** {why}." + link)
         text.append("")
+        if status == "differs" and own:
+            text += own_md(own)
+    if own and not count["differs"]:
+        text += own_md(own)
     if extra["findings"] or extra["drugs"]:
         text += ["## Нашёл навык, а в отчёте не названо", ""]
         for h in extra["findings"]:
@@ -396,6 +503,10 @@ def to_markdown(name: str, items: list[dict], heads: list[str], extra: dict, d: 
         text += ["Строки, принятые за заголовки: " + "; ".join(h.rstrip(". ") for h in heads) + ".", ""]
     note = report.consent_note(d)
     return "\n".join(text + ([note, ""] if note else []))
+
+
+def own_md(own: list[str]) -> list[str]:
+    return ["## Отчёт противоречит сам себе", "", *(f"- {x}." for x in own), ""]
 
 
 def load_genotypes(path, wanted: set[str], markers: list[dict]) -> dict:
@@ -420,6 +531,7 @@ def main() -> int:
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--consent-sensitive", action="store_true",
                     help="человек подтвердил, что хочет знать результаты по генам из списка SENSITIVE")
+    ap.add_argument("--review", help=f"итоги ручного разбора; по умолчанию {REVIEW} в --out-dir")
     a = ap.parse_args()
 
     items, heads = split_items(read_lines(Path(a.report)))
@@ -433,20 +545,31 @@ def main() -> int:
     checked = rows(checked_path.name, checked_path.parent)
 
     c = Checker(data, checked, genotypes, markers)
-    results = [c.item(i["text"], i["section"]) for i in items]
+    results = [{**i, **c.item(i["text"], i["section"])} for i in items]
     extra = c.extra()
     where = Path(a.out_dir)
     where.mkdir(parents=True, exist_ok=True)
+    review = Path(a.review) if a.review else where / REVIEW
+    skipped = apply_review(review, results)
+    own = inside(results, heads)
+    left = write_review(review, results)
     (where / "lab_check.json").write_text(json.dumps(
-        {"report": Path(a.report).name, "items": results, "headings": heads, "extra": extra,
-         "consent_sensitive": data.consent}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (where / "lab_check.md").write_text(to_markdown(Path(a.report).name, results, heads, extra, data), encoding="utf-8")
+        {"report": Path(a.report).name, "report_sha256": hashlib.sha256(Path(a.report).read_bytes()).hexdigest(),
+         "genotypes": data.screening["sample"].get("source"), "items": results, "headings": heads, "inside": own,
+         "extra": extra, "unresolved": left, "consent_sensitive": data.consent}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (where / "lab_check.md").write_text(to_markdown(Path(a.report).name, results, heads, extra, data, own), encoding="utf-8")
     for status, title in STATUS.items():
         n = sum(r["status"] == status for r in results)
         if n:
             print(f"{title}: {n}")
     if data.pgx is None or c.drug_genes is None:
         print("  ! Лекарства не сверены: нет свежего pgx.json, запустить pgx.py call")
+    if own:
+        print(f"Отчёт противоречит сам себе: {len(own)}")
+    if skipped:
+        print(f"  ! Без согласия не показаны пункты: {', '.join(skipped)}")
+    if left:
+        print(f"  ! Разобрать вручную: {left}. Записать итоги в {review} и запустить ещё раз")
     print(f"Записано: {where}/lab_check.md, lab_check.json")
     return 0
 
