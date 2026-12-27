@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import html
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -37,6 +39,7 @@ PLAIN = {
     "conflicting": "Лаборатории не согласны, вреден ли вариант. Выводы для бесспорных мутаций этого гена сюда "
                    "не переносятся.",
 }
+LAB_TITLE = "Сверка с личным кабинетом"
 MOI = {"AR": "рецессивное", "AD": "доминантное", "XL": "сцепленное с X", "MT": "по материнской линии", "YL": "Y-сцепленное"}
 
 
@@ -52,6 +55,12 @@ DRUGS = drug_names()
 def load(directory, name: str) -> dict | None:
     path = Path(directory) / name if directory else None
     return json.loads(path.read_text(encoding="utf-8")) if path and path.is_file() else None
+
+
+def lab_files(reports) -> list[Path]:
+    """Выписки из личного кабинета: файлы lab.* в каталоге отчётов."""
+    folder = Path(reports) if reports else None
+    return sorted(folder.glob("lab.*")) if folder and folder.is_dir() else []
 
 
 def pct(x: float) -> str:
@@ -86,7 +95,7 @@ def clinvar_text(h: dict) -> str:
 class Data:
     """Все результаты вместе и то, что из них можно показать без согласия."""
 
-    def __init__(self, genetic, drugs, consent: bool):
+    def __init__(self, genetic, drugs, consent: bool, reports=None):
         self.intake = load(genetic, "intake.json")
         self.screening = load(genetic, "screening.json")
         if not self.intake or not self.screening:
@@ -96,8 +105,24 @@ class Data:
         self.pgs = load(genetic, "pgs.json")
         self.pgx = load(drugs, "pgx.json")
         self.consent = consent
+        self.lab, self.lab_problem = self.load_lab(reports)
         self.missing = [skill for value, skill in ((self.coverage, "coverage_report"), (self.pgx, "pharmacogenomics"),
                                                    (self.gwas, "common_disease_risk")) if value is None]
+
+    def load_lab(self, reports) -> tuple[dict | None, str]:
+        """Сверка с личным кабинетом и причина, по которой показать её нельзя."""
+        files, lab = lab_files(reports), load(reports, "lab_check.json")
+        if lab is None:
+            return None, f"выписка есть ({files[0].name}), а результата `lab_check.py` нет" if files else ""
+        if bool(lab.get("consent_sensitive")) and not self.consent:
+            return None, "сверка сделана с согласием на скрытые гены, а отчёт собирается без него"
+        if "inside" not in lab or any("n" not in i for i in lab["items"]):
+            return None, "сверка сделана старой версией `lab_check.py`"
+        if lab.get("genotypes") != self.screening.get("sample", {}).get("source"):
+            return None, "сверка сделана по другому файлу генотипов"
+        if files and lab.get("report_sha256") not in {hashlib.sha256(p.read_bytes()).hexdigest() for p in files}:
+            return None, "выписка изменилась после сверки"
+        return lab, ""
 
     def visible(self, gene: str) -> bool:
         return self.consent or gene not in rules.SENSITIVE
@@ -220,6 +245,7 @@ def report_md(d: Data, today: str) -> str:
         out += coverage_md(d)
     if d.pgs or d.gwas:
         out += risk_md(d)
+    out += lab_md(d)
 
     out += ["## Чего этот файл не показывает", "",
             "- Крупные делеции и дупликации, повторы и перестройки: SMN1 (спинальная мышечная атрофия), CYP21A2, CYP2D6.",
@@ -291,6 +317,71 @@ def risk_md(d: Data) -> list[str]:
         out.append("")
     if d.gwas:
         out += ["Отдельные маркеры и их сравнение со средним — в `gwas.md`. Сами по себе они не прогноз.", ""]
+    return out
+
+
+def lab_groups(lab: dict) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for i in lab["items"]:
+        out.setdefault(i["status"], []).append(i)
+    return out
+
+
+def lab_counts(lab: dict) -> str:
+    g = lab_groups(lab)
+    names = (("confirmed", "совпало"), ("weak", "слабая подсказка"), ("not_supported", "не подтверждается"),
+             ("differs", "противоречие"), ("unseen", "файл не показывает"), ("no_method", "проверить нечем"),
+             ("consent", "не показано без согласия"), ("unknown", "не разобрано"))
+    return f"Пунктов {len(lab['items'])}: " + ", ".join(f"{name} — {len(g[s])}" for s, name in names if s in g)
+
+
+def claim(i: dict) -> str:
+    """Слова лаборатории в кавычках: это её вывод, а не наш."""
+    return "«" + re.sub("[«»]", "", i["text"]).rstrip(". ") + f"» (п. {i['n']})"
+
+
+def lab_link(i: dict) -> str:
+    """Ссылка на источник; «п. 7» значит, что спорят два пункта отчёта."""
+    s = i.get("source") or ""
+    return f" [Источник]({s})" if s.startswith("http") else f" См. {s}." if s else ""
+
+
+def lab_md(d: Data) -> list[str]:
+    """Раздел есть всегда: видно и противоречия, и то, что сверки не было."""
+    out = [f"## {LAB_TITLE}", ""]
+    if d.lab is None:
+        return out + [f"**Сверка не сделана:** {d.lab_problem}." if d.lab_problem else
+                      "Выписки из личного кабинета лаборатории нет, сверять было не с чем.", ""]
+    g = lab_groups(d.lab)
+    out += [lab_counts(d.lab) + ".", "", "### Где лаборатория и файл расходятся", ""]
+    out += [f"- **{claim(i)}.** {i['why']}." + lab_link(i) for i in g.get("differs", ())] or ["Таких пунктов не найдено."]
+    if d.lab["inside"]:
+        out += ["", "### Где отчёт лаборатории противоречит сам себе", "", *(f"- {x}." for x in d.lab["inside"])]
+    if g.get("confirmed"):
+        out += ["", "Совпало: " + "; ".join(claim(i) for i in g["confirmed"]) + "."]
+    if g.get("unknown"):
+        out += ["", "**Не разобрано вручную:** " + "; ".join(claim(i) for i in g["unknown"]) + "."]
+    return out + ["", "Все пункты с объяснениями — в `lab_check.md`. Сами по себе проценты лаборатории не прогноз.", ""]
+
+
+def lab_html(d: Data) -> list[str]:
+    e = lambda x: html.escape(str(x))  # noqa: E731
+    out = [f"<h2>{LAB_TITLE}</h2>"]
+    if d.lab is None:
+        return out + [f"<p class=lead><b>Сверка не сделана:</b> {e(d.lab_problem.replace('`', ''))}.</p>" if d.lab_problem else
+                      "<p class=muted>Выписки из личного кабинета лаборатории нет, сверка не делалась.</p>"]
+    g = lab_groups(d.lab)
+    out.append(f"<p>{e(lab_counts(d.lab))}.</p>")
+    rows = []
+    for i in g.get("differs", ()):
+        s = i.get("source") or ""
+        link = f" <a href='{e(s)}'>Источник</a>" if s.startswith("http") else f" См. {e(s)}." if s else ""
+        rows.append([e(claim(i)), e(i["why"]) + "." + link])
+    out.append(table(["Лаборатория", "Файл и рекомендации"], rows) if rows else "<p>Противоречий с файлом не найдено.</p>")
+    if d.lab["inside"]:
+        out.append("<p><b>Отчёт лаборатории противоречит сам себе:</b> " + e("; ".join(d.lab["inside"])) + ".</p>")
+    if g.get("unknown"):
+        out.append("<p><b>Не разобрано вручную:</b> " + e("; ".join(claim(i) for i in g["unknown"])) + ".</p>")
     return out
 
 
@@ -392,11 +483,22 @@ def doctor_html(d: Data, today: str) -> str:
         body.append("<h2>Покрытие</h2>")
         body.append(f"<p>Гены ACMG SF v3.3: прочитано {seen} из {known} патогенных вариантов ({pct(seen / max(1, known))}). "
                     "Делеции и дупликации не оценивались. Файл не заменяет секвенирование при показаниях.</p>")
+    body += lab_html(d)
     body.append("<h2>Как получено</h2><p class=muted>" + "; ".join(e(s) for s in sources(d))
                 + ". Обработка автоматическая, репозиторий Osmosy/vector-gene. Не медицинское заключение.</p>")
     return ("<!doctype html>\n<html lang=ru>\n<head>\n<meta charset=utf-8>\n"
             "<meta name=viewport content='width=device-width,initial-scale=1'>\n<title>Сводка для врача</title>\n"
             f"<style>{STYLE}</style>\n</head>\n<body>\n" + "\n".join(body) + "\n</body>\n</html>\n")
+
+
+def replace_lab(text: str, d: Data) -> str:
+    """Меняет раздел сверки, остальное оставляет как есть. В старом отчёте раздела нет: ставит его перед границами файла."""
+    new = "\n".join(lab_md(d)) + "\n"
+    old = re.compile(rf"^## {LAB_TITLE}\n.*?(?=^## |\Z)", re.M | re.S)
+    if old.search(text):
+        return old.sub(lambda _: new, text, count=1)
+    mark = "## Чего этот файл не показывает"
+    return text.replace(mark, new + mark, 1) if mark in text else text.rstrip("\n") + "\n\n" + new
 
 
 def main() -> int:
@@ -407,15 +509,21 @@ def main() -> int:
     ap.add_argument("--consent-sensitive", action="store_true",
                     help="человек подтвердил, что хочет знать результаты по генам из списка SENSITIVE")
     ap.add_argument("--force", action="store_true", help="заменить готовый REPORT.md, даже если его правили")
+    ap.add_argument("--update-lab", action="store_true",
+                    help="в готовом REPORT.md заменить только раздел сверки с личным кабинетом; пояснения сохраняются")
     a = ap.parse_args()
-    d = Data(a.genetic, a.drugs or a.genetic, a.consent_sensitive)
+    d = Data(a.genetic, a.drugs or a.genetic, a.consent_sensitive, a.out_dir)
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     target = out / "REPORT.md"
-    if target.exists() and not a.force:
-        raise FileExistsError(f"{target} уже есть, в нём могут быть пояснения: удалите его или добавьте --force")
+    if target.exists() and not a.force and not a.update_lab:
+        raise FileExistsError(f"{target} уже есть, в нём могут быть пояснения: удалите его или добавьте --force. "
+                              "Если изменилась только сверка с личным кабинетом, добавьте --update-lab")
     today = datetime.date.today().isoformat()
-    target.write_text(report_md(d, today), encoding="utf-8")
+    if a.update_lab and target.exists():
+        target.write_text(replace_lab(target.read_text(encoding="utf-8"), d), encoding="utf-8")
+    else:
+        target.write_text(report_md(d, today), encoding="utf-8")
     (out / "doctor.html").write_text(doctor_html(d, today), encoding="utf-8")
     print(f"Записано: {target}, doctor.html")
     left = target.read_text(encoding="utf-8").count("[ПОЯСНИТЬ")
@@ -423,6 +531,10 @@ def main() -> int:
         print(f"Осталось пояснений: {left}. Затем check_report.py")
     if d.missing:
         print("  ! Нет результатов: " + ", ".join(d.missing))
+    if d.lab_problem:
+        print(f"  ! Сверка с личным кабинетом не сделана: {d.lab_problem}")
+    elif d.lab is None:
+        print(f"Выписки из личного кабинета нет ({out / 'lab.docx'}), сверка не делалась")
     return 0
 
 

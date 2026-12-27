@@ -21,6 +21,7 @@ screening_checked.tsv
 doctor.html
 lab_check.md
 lab_check.json
+lab_review.tsv
 
 # Python
 __pycache__/
