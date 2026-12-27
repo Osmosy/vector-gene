@@ -61,6 +61,20 @@ def pct(x: float) -> str:
     return text.replace(".", ",") + " %"
 
 
+def low_call_warning(i: dict) -> str:
+    if i.get("platform") == "chip" and (i.get("call_rate") or 0) < 0.95:
+        return (f"Файл прочитан плохо: {pct(i['call_rate'])}. Находки могут быть ошибкой, "
+                "выводы делать только после повторного анализа")
+    return ""
+
+
+def sex_line(i: dict) -> str:
+    verdict = (i.get("sex") or {}).get("verdict")
+    text = {"XX": "совместимо с XX", "XY": "совместимо с XY"}.get(verdict, "не определён")
+    return (f"Половые хромосомы по файлу: {text}. Если это не так, файл чужой или перепутан, "
+            "и выводам верить нельзя")
+
+
 def variant_name(h: dict) -> str:
     return h.get("hgvs") or f"{h['chrom']}:{h['pos']}{h['ref']}>{h['alt']}"
 
@@ -156,7 +170,7 @@ def todo(d: Data) -> list[str]:
     if carrier:
         out.append(f"Если планируются дети, спросить генетика об анализе всего гена у партнёра: {', '.join(dict.fromkeys(carrier))}.")
     if d.findings("conflicting") or d.findings("low_penetrance"):
-        out.append("Собрать семейную историю болезней: для спорных вариантов она важнее самого варианта.")
+        out.append("Спорные варианты по одному файлу не оценить: их значение может уточниться в новых выпусках ClinVar.")
     if d.drugs():
         out.append("Отдать врачу страницу doctor.html, прежде всего раздел о лекарствах. Самостоятельно лечение не менять.")
     return out or ["Обязательных шагов по этому файлу нет. Обычные обследования по возрасту остаются в силе."]
@@ -164,13 +178,17 @@ def todo(d: Data) -> list[str]:
 
 def report_md(d: Data, today: str) -> str:
     i = d.intake
-    out = ["# Отчёт по генетическому файлу", "",
-           f"Дата: {today}. Файл: {i['source']}, {'чип' if i['platform'] == 'chip' else 'секвенирование'}.", "",
-           "> Это разбор файла, а не медицинское заключение. Находки чипа до клинического теста — гипотезы.", "",
-           "## Коротко", "", *short_list(d), ""]
+    out = []
+    if warn := low_call_warning(i):
+        out += [f"> **{warn}**", ""]
+    out += ["# Отчёт по генетическому файлу", "",
+            f"Дата: {today}. Файл: {i['source']}, {'чип' if i['platform'] == 'chip' else 'секвенирование'}.", "",
+            "> Это разбор файла, а не медицинское заключение. Находки чипа до клинического теста — гипотезы.", "",
+            "## Коротко", "", *short_list(d), ""]
     if note := consent_note(d):
         out += [f"> {note}", ""]
-    out += ["## Качество файла", "", f"- Маркеров {i['total']}, прочитано {pct(i['call_rate'])}, сборка {i['build']}"]
+    out += ["## Качество файла", "", f"- Маркеров {i['total']}, прочитано {pct(i['call_rate'])}, сборка {i['build']}",
+            f"- {sex_line(i)}"]
     out += [f"- {n}" for n in i["notes"]] + [""]
 
     groups = [(t, d.findings(t)) for t in NAMED]
@@ -186,9 +204,10 @@ def report_md(d: Data, today: str) -> str:
     if weak:
         out += ["Варианты, которые кто-то назвал значимыми, но не привёл критериев (0 звёзд): "
                 + ", ".join(f"{h['gene']} {h['rsid']} {h['genotype']}".replace("  ", " ") for h in weak)
-                + ". Выводов по ним нет, подробности в `screening.md`.", ""]
+                + (". Выводов по ним нет, подробности в `screening.md`." if d.consent else ". Выводов по ним нет."), ""]
     if common:
-        out += [f"Частых маркеров, которые есть у многих здоровых людей: {len(common)}. Они в `screening.md`.", ""]
+        out += [f"Частых маркеров, которые есть у многих здоровых людей: {len(common)}."
+                + (" Они в `screening.md`." if d.consent else ""), ""]
 
     if d.pgx:
         out += drugs_md(d)
@@ -216,6 +235,9 @@ def drugs_md(d: Data) -> list[str]:
                 + ", ".join(names) + ". Что именно менять, решает врач.", ""]
     if not d.drugs():
         out += ["Среди прочитанных генов нет таких, которые меняют назначение по CPIC или DPWG.", ""]
+    else:
+        out += ["Если вы принимаете что-то из этого списка, сами не отменяйте и дозу не меняйте: "
+                "покажите раздел врачу.", ""]
     if d.gaps():
         out += ["Файл не позволяет сделать вывод полностью или частично: "
                 + ", ".join(g["gene"] for g in d.gaps()) + ". Норму по ним не предполагать.", ""]
@@ -237,7 +259,8 @@ def coverage_md(d: Data) -> list[str]:
     known, read = sum(g["known"] for g in genes), sum(g["read"] for g in genes)
     out = ["## Что проверено и не найдено", "",
            f"В {len(genes)} генах из списка ACMG SF v3.3 прочитано {read} из {known} известных патогенных вариантов "
-           f"({pct(read / max(1, known))}). Этого мало, чтобы исключить болезни из списка: по генам см. `coverage.md`.", ""]
+           f"({pct(read / max(1, known))}). Этого мало, чтобы исключить болезни из списка"
+           + (": по генам см. `coverage.md`." if d.consent else "."), ""]
     rows = [v for v in d.coverage["variants"] if d.visible(v["gene"])]
     clean = [v for v in rows if v["kind"] == "reference"]
     blind = [v for v in rows if v["kind"] in ("nocall", "absent")]
@@ -320,9 +343,13 @@ def doctor_html(d: Data, today: str) -> str:
     e = lambda x: html.escape(str(x))  # noqa: E731
     i, (read, total) = d.intake, d.tested()
     chip = i["platform"] == "chip"
-    body = ["<h1>Генетические данные: сводка для врача</h1>",
-            f"<p class=muted>{e(today)}. Файл {e(i['source'])}, {'SNP-чип' if chip else 'секвенирование'}, "
-            f"сборка {e(i['build'])}, прочитано {pct(i['call_rate'])} из {i['total']} маркеров.</p>"]
+    body = []
+    if warn := low_call_warning(i):
+        body.append(f"<p class=lead><b>{e(warn)}</b></p>")
+    body += ["<h1>Генетические данные: сводка для врача</h1>",
+             f"<p class=muted>{e(today)}. Файл {e(i['source'])}, {'SNP-чип' if chip else 'секвенирование'}, "
+             f"сборка {e(i['build'])}, прочитано {pct(i['call_rate'])} из {i['total']} маркеров.</p>",
+             f"<p class=muted>{e(sex_line(i))}.</p>"]
     if chip:
         body.append("<p class=lead><b>Данные чипа, не клинический тест.</b> До решений о лечении и обследовании "
                     "варианты подтвердить секвенированием. Для вариантов с частотой ниже 0,001 % находки чипов чаще "

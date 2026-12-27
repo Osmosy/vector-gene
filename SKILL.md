@@ -136,6 +136,8 @@ uv run $S/genome_report/scripts/report.py --genetic $G --drugs data/patient/drug
   --out-dir data/patient/reports
 ```
 
+Одна команда вместо цепочки: `python3 scripts/decode.py data/patient/genetic/raw/sample.vcf --variant 1`.
+
 Частые болезни считаются отдельно и по желанию: `skills/vector/common_disease_risk/SKILL.md`.
 
 1. Прочитать `intake.md` и назвать пользователю замечания к качеству файла.
@@ -144,7 +146,7 @@ uv run $S/genome_report/scripts/report.py --genetic $G --drugs data/patient/drug
 3. Выводы писать по `skills/vector/interpretation_rules/SKILL.md`: долю проверенного
    указывать всегда, находки чипа до клинического теста считать гипотезами.
 4. `pgx.md` показать вместе со списком непроверенных аллелей.
-5. До отчёта спросить, хочет ли человек знать результаты по генам из списка `SENSITIVE`.
+5. Согласие по генам из `SENSITIVE` решает выбранный вариант ([WORKFLOW.md](WORKFLOW.md), «Выбор варианта»): в варианте 1 отдельно не спрашивать, в варианте 2 спросить; без ясного «да» отчёт собирать без `--consent-sensitive`.
 6. Любой готовый текст с генотипами, в том числе презентацию, сверить:
    `genome_report/scripts/check_report.py`. Отчёты хранить в `data/patient/reports/`.
 
