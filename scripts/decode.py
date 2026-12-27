@@ -21,7 +21,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 READABLE = (".docx", ".pdf", ".html", ".htm", ".txt", ".md", ".csv", ".tsv")
-sys.path.insert(0, str(ROOT / "scripts"))
+for part in ("scripts", "skills/vector/_lib"):
+    sys.path.insert(0, str(ROOT / part))
+import freshness  # noqa: E402
 import new_patient  # noqa: E402
 
 
@@ -51,6 +53,12 @@ def lab_status(reports: Path) -> str:
     differs = sum(i["status"] == "differs" for i in lab["items"])
     return (f"Личный кабинет: пунктов {len(lab['items'])}, противоречий с файлом {differs}, внутри отчёта {len(lab['inside'])}, "
             f"разобрать вручную {lab['unresolved']}")
+
+
+def release_status(genetic: Path) -> str:
+    release = json.loads((genetic / "screening.json").read_text(encoding="utf-8"))["clinvar"].get("fileDate")
+    trouble = freshness.problem("ClinVar", release)
+    return f"Данные устарели: {trouble}" if trouble else f"ClinVar: выпуск {release}, свежий"
 
 
 def main() -> int:
@@ -166,6 +174,7 @@ def main() -> int:
     left = report.read_text(encoding="utf-8").count("[ПОЯСНИТЬ") if report.is_file() else -1
     print(f"Осталось пояснений: {left}")
     print(lab_status(reports))
+    print(release_status(genetic))
     print("Проверка отчёта:")
     print(f"uv run skills/vector/genome_report/scripts/check_report.py {report} "
           f"--genotypes {genetic / 'genotypes.tsv.gz'} --pgx {drugs / 'pgx.json'}")

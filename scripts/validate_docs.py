@@ -226,6 +226,29 @@ def check_links(root: Path) -> list[str]:
     return errors
 
 
+SOURCES = Path("docs") / "SOURCES.md"
+HOST_RE = re.compile(r"https?://([A-Za-z0-9.-]+\.[a-z]{2,})")
+NOT_SOURCES = {"schemas.openxmlformats.org"}
+
+
+def check_sources(root: Path) -> list[str]:
+    """Каждый сайт, на который опираются свои навыки, должен быть описан в docs/SOURCES.md."""
+    base = root / "skills" / "vector"
+    if not base.is_dir():
+        return []
+    path = root / SOURCES
+    if not path.is_file():
+        return [f"нет {SOURCES}: источники данных нигде не описаны"]
+    bare = lambda h: h.lower().removeprefix("www.")  # noqa: E731
+    known = {bare(h) for h in HOST_RE.findall(read(path))}
+    used: dict[str, Path] = {}
+    for f in sorted(base.rglob("*")):
+        if f.suffix in (".md", ".py", ".tsv", ".sh"):
+            for h in HOST_RE.findall(read(f)):
+                used.setdefault(bare(h), f.relative_to(root))
+    return [f"{f}: источника {h} нет в {SOURCES}" for h, f in used.items() if h not in known | NOT_SOURCES]
+
+
 def check_gitkeep(root: Path) -> list[str]:
     """Файлы, обещанные .gitignore как !.../.gitkeep, должны существовать."""
     errors: list[str] = []
@@ -348,6 +371,7 @@ def main() -> int:
         "own_skills": check_own_skills(root),
         "vendor": check_vendor(root),
         "links": check_links(root),
+        "sources": check_sources(root),
         "gitkeep": check_gitkeep(root),
         "gitignore_dups": check_duplicates(root),
         "patient_summary": check_patient_summary(root),

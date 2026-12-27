@@ -124,7 +124,7 @@ AlphaGenome 1; без `top_modality`/feature importance — для них нуж
 
 ```bash
 S=skills/vector; G=data/patient/genetic
-uv run $S/local_screening/scripts/fetch_refs.py                     # один раз: справочники
+uv run $S/local_screening/scripts/fetch_refs.py                     # перед каждым разбором: берёт новые выпуски
 uv run $S/genotype_intake/scripts/intake.py $G/raw/sample.vcf \
   --chain ~/.cache/vector-gene/GRCh37_to_GRCh38.chain.gz --out-dir $G
 uv run $S/local_screening/scripts/screen.py --genotypes $G/genotypes.tsv.gz --out-dir $G

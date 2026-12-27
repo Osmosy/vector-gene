@@ -4,6 +4,7 @@
 
 | Путь | Что это | Коммитится |
 |------|---------|------------|
+| [`SOURCES.md`](SOURCES.md) | источники данных и порядок поиска самых свежих | да |
 | `upstream/` | файлы апстрима science-skills: лицензия, SKILL_LICENSES, README, манифест, CONTRIBUTING | да |
 | `archive/` | прежняя версия SKILL.md (v1, 28.06.2026) | да |
 | `vector-gene.architecture.html` | живая диаграмма (Archify, showcase) | да |

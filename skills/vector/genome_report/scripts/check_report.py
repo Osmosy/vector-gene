@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import html
 import json
 import re
@@ -24,6 +25,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[2] / "_lib"))
+import freshness  # noqa: E402
 import vgkit as vg  # noqa: E402
 
 RSID = re.compile(r"\brs\d{3,}\b")
@@ -136,6 +138,40 @@ def missing_lab(path: Path, lines: list[tuple[int, str]]) -> list[tuple[int, str
     return [(1, f"рядом лежит {found[0]}, а раздела «Сверка с личным кабинетом» в отчёте нет")] if found else []
 
 
+MONTHS = ("январ", "феврал", "март", "апрел", "ма", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр")
+RELEASE = re.compile(r"ClinVar\b.{0,60}?(?<![\d.])(\d{4}-\d{2}-\d{2}|\d{2}\.\d{2}\.\d{4}|(?:" + "|".join(x if x != "ма" else "ма[йя]" for x in MONTHS)
+                     + r")[а-я]*\s+20\d{2})(?!\d)", re.I)
+
+
+def check_releases(lines: list[tuple[int, str]], today: datetime.date | None = None) -> list[tuple[int, str]]:
+    """Числа из разных выпусков ClinVar несравнимы, а старый выпуск не выдают за нынешний."""
+    seen: dict[str, tuple[int, datetime.date]] = {}
+    for n, line in lines:
+        if "для сравнения" in line.lower():
+            continue
+        for m in RELEASE.finditer(line):
+            word, _, year = m[1].partition(" ")
+            if day := freshness.parse(m[1]):
+                key = day.isoformat()
+            else:
+                month = next(i for i, x in enumerate(MONTHS, 1) if word.lower().startswith(x))
+                day, key = datetime.date(int(year), month, 28), f"{year.strip()}-{month:02d}"
+            seen.setdefault(key, (n, day))
+    # «декабрь 2026» и «21.12.2026» — один и тот же выпуск.
+    seen = {k: v for k, v in seen.items() if len(k) > 7 or not any(x != k and x.startswith(k) for x in seen)}
+    if not seen:
+        return []
+    out = []
+    if len(seen) > 1:
+        out.append((max(n for n, _ in seen.values()), "числа из разных выпусков ClinVar: " + ", ".join(sorted(seen))
+                    + ". Пересчитать по одному или подписать «для сравнения»"))
+    newest, (n, day) = max(seen.items(), key=lambda x: x[1][1])
+    days = ((today or datetime.date.today()) - day).days
+    if days > freshness.MAX_AGE["ClinVar"]:
+        out.append((n, f"выпуску ClinVar {newest} уже {days} дн.: обновить справочники и пересчитать"))
+    return out
+
+
 def check_promises(line: str) -> list[str]:
     # В кавычках фразу обычно приводят, чтобы её опровергнуть.
     line = re.sub(r"«[^»]*»|“[^”]*”|\"[^\"]*\"", " ", line)
@@ -200,6 +236,7 @@ def main() -> int:
                  (*check_genotypes(line, genos), *check_diplotypes(line, pgx), *check_promises(line),
                   *(["осталась метка [ПОЯСНИТЬ]"] if "[ПОЯСНИТЬ" in line else []),
                   *check_frequency(line), *check_lab(line))]
+        found += check_releases(lines)
         found = sorted(set(found + check_blood(lines, genos) + missing_lab(Path(name), lines)))
         total += len(found)
         checked = len({x for _, line in lines for x in RSID.findall(line)})

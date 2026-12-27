@@ -22,7 +22,9 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve()
-sys.path.insert(0, str(HERE.parents[2] / "interpretation_rules" / "scripts"))
+for part in ("interpretation_rules/scripts", "_lib"):
+    sys.path.insert(0, str(HERE.parents[2] / part))
+import freshness  # noqa: E402
 import rules  # noqa: E402
 
 NAMED = [t for t in rules.TIERS if t not in ("common", "weak", "unchecked")]
@@ -77,6 +79,13 @@ def low_call_warning(i: dict) -> str:
     return ""
 
 
+def outdated_warning(d: Data) -> str:
+    if not d.outdated:
+        return ""
+    return ("Данные устарели: " + "; ".join(d.outdated) + ". Обновить справочники (fetch_refs.py) и пересчитать, "
+            "до этого выводы предварительные")
+
+
 def sex_line(i: dict) -> str:
     verdict = (i.get("sex") or {}).get("verdict")
     text = {"XX": "совместимо с XX", "XY": "совместимо с XY"}.get(verdict, "не определён")
@@ -106,8 +115,20 @@ class Data:
         self.pgx = load(drugs, "pgx.json")
         self.consent = consent
         self.lab, self.lab_problem = self.load_lab(reports)
+        self.outdated = self.check_releases()
         self.missing = [skill for value, skill in ((self.coverage, "coverage_report"), (self.pgx, "pharmacogenomics"),
                                                    (self.gwas, "common_disease_risk")) if value is None]
+
+    def check_releases(self) -> list[str]:
+        """Старые выпуски и числа, посчитанные по разным выпускам."""
+        used = self.screening.get("clinvar", {}).get("fileDate")
+        out = [freshness.problem("ClinVar", used)]
+        if self.pgx:
+            out.append(freshness.problem("PharmCAT", self.pgx.get("pharmcat_tables")))
+        other = (self.coverage or {}).get("clinvar", {}).get("fileDate")
+        if other and other != used:
+            out.append(f"находки посчитаны по ClinVar {used}, а покрытие по {other}: пересчитать по одному выпуску")
+        return [x for x in out if x]
 
     def load_lab(self, reports) -> tuple[dict | None, str]:
         """Сверка с личным кабинетом и причина, по которой показать её нельзя."""
@@ -120,6 +141,8 @@ class Data:
             return None, "сверка сделана старой версией `lab_check.py`"
         if lab.get("genotypes") != self.screening.get("sample", {}).get("source"):
             return None, "сверка сделана по другому файлу генотипов"
+        if lab.get("clinvar", self.screening.get("clinvar", {}).get("fileDate")) != self.screening.get("clinvar", {}).get("fileDate"):
+            return None, "сверка сделана по другому выпуску ClinVar"
         if files and lab.get("report_sha256") not in {hashlib.sha256(p.read_bytes()).hexdigest() for p in files}:
             return None, "выписка изменилась после сверки"
         return lab, ""
@@ -211,6 +234,8 @@ def report_md(d: Data, today: str) -> str:
     out = []
     if warn := low_call_warning(i):
         out += [f"> **{warn}**", ""]
+    if warn := outdated_warning(d):
+        out += [f"> **{warn}.**", ""]
     out += ["# Отчёт по генетическому файлу", "",
             f"Дата: {today}. Файл: {i['source']}, {'чип' if i['platform'] == 'chip' else 'секвенирование'}.", "",
             "> Это разбор файла, а не медицинское заключение. Находки чипа до клинического теста — гипотезы.", "",
@@ -442,6 +467,8 @@ def doctor_html(d: Data, today: str) -> str:
     body = []
     if warn := low_call_warning(i):
         body.append(f"<p class=lead><b>{e(warn)}</b></p>")
+    if warn := outdated_warning(d):
+        body.append(f"<p class=lead><b>{e(warn)}.</b></p>")
     body += ["<h1>Генетические данные: сводка для врача</h1>",
              f"<p class=muted>{e(today)}. Файл {e(i['source'])}, {'SNP-чип' if chip else 'секвенирование'}, "
              f"сборка {e(i['build'])}, прочитано {pct(i['call_rate'])} из {i['total']} маркеров.</p>",
@@ -531,6 +558,8 @@ def main() -> int:
         print(f"Осталось пояснений: {left}. Затем check_report.py")
     if d.missing:
         print("  ! Нет результатов: " + ", ".join(d.missing))
+    if d.outdated:
+        print("  ! Данные устарели: " + "; ".join(d.outdated))
     if d.lab_problem:
         print(f"  ! Сверка с личным кабинетом не сделана: {d.lab_problem}")
     elif d.lab is None:
