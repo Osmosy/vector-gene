@@ -19,7 +19,12 @@ uv run skills/vector/local_screening/scripts/fetch_refs.py --list    # исто�
 
 uv run skills/vector/local_screening/scripts/screen.py \
   --genotypes data/patient/genetic/genotypes.tsv.gz --out-dir data/patient/genetic
+uv run skills/vector/local_screening/scripts/frequencies.py --genetic data/patient/genetic
 ```
+
+`frequencies.py` — обязательный шаг после `screen.py`: для находок без `af` (кроме частых маркеров)
+запрашивает gnomAD по координатам и аллелям, пишет `af`/`af_source` и заново вызывает `judge`.
+Недоступная база не останавливает работу: находка получает раздел «Частота не проверена, вывода нет».
 
 Справочники лежат в `~/.cache/vector-gene` (другой каталог — `VECTOR_GENE_CACHE`).
 ClinVar и GenCC обновляются, если копии больше 30 дней. Частоты gnomAD (около 3 ГБ)
